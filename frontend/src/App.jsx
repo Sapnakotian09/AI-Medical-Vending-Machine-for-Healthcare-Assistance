@@ -62,7 +62,8 @@ export default function App() {
   const [isMuted, setIsMuted] = useState(false);
   const [isCameraOn, setIsCameraOn] = useState(true);
   const [callDuration, setCallDuration] = useState(0);
-  const [useSimulatedVideo, setUseSimulatedVideo] = useState(true); // default to simulated loopback fallback for local testing
+  const [localVideoSim, setLocalVideoSim] = useState(true); // tracks if local feed is simulated
+  const [remoteVideoSim, setRemoteVideoSim] = useState(true); // tracks if remote feed is simulated
   const [chatLog, setChatLog] = useState([]); // live call text chat log
   const [liveChatInput, setLiveChatInput] = useState('');
   const [matchedDoctor, setMatchedDoctor] = useState(null);
@@ -74,16 +75,16 @@ export default function App() {
 
   // Bind WebRTC media streams to video elements once they are mounted in DOM
   useEffect(() => {
-    if (!useSimulatedVideo && localStream && localVideoRef.current) {
+    if (!localVideoSim && localStream && localVideoRef.current) {
       localVideoRef.current.srcObject = localStream;
     }
-  }, [localStream, useSimulatedVideo]);
+  }, [localStream, localVideoSim]);
 
   useEffect(() => {
-    if (!useSimulatedVideo && remoteStream && remoteVideoRef.current) {
+    if (!remoteVideoSim && remoteStream && remoteVideoRef.current) {
       remoteVideoRef.current.srcObject = remoteStream;
     }
-  }, [remoteStream, useSimulatedVideo]);
+  }, [remoteStream, remoteVideoSim]);
 
   const handleSignalingCandidate = async (candidate) => {
     const pc = pcRef.current;
@@ -294,6 +295,10 @@ export default function App() {
           setChatLog(prev => [...prev, { sender: 'doctor', text: data.message }]);
         } else if (data.type === 'system') {
           setChatLog(prev => [...prev, { sender: 'system', text: data.message }]);
+          if (data.message && data.message.includes("Doctor connected")) {
+            console.log("Doctor joined the session. Initiating/renegotiating WebRTC offer...");
+            initPatientWebRTC();
+          }
         } else if (data.type === 'webrtc') {
           const pc = pcRef.current;
           if (!pc) return;
@@ -321,7 +326,48 @@ export default function App() {
     }
   };
 
+  const addLocalTracksToPc = async (pc) => {
+    let stream = localStreamRef.current;
+    if (!stream) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        localStreamRef.current = stream;
+        setLocalStream(stream);
+        setLocalVideoSim(false);
+      } catch (err) {
+        console.warn("Camera capture unavailable. Operating fallback visualizers.", err);
+        setLocalVideoSim(true);
+        startFallbackCanvasLoop();
+        
+        // Await canvas element render and capture its stream before creating the offer
+        await new Promise(resolve => setTimeout(resolve, 300));
+        if (localCanvasRef.current) {
+          try {
+            const canvasStream = localCanvasRef.current.captureStream(15);
+            stream = canvasStream;
+            localStreamRef.current = canvasStream;
+            setLocalStream(canvasStream);
+          } catch (cErr) {
+            console.warn("Failed to capture canvas stream", cErr);
+          }
+        }
+      }
+    }
+
+    if (stream) {
+      const currentTracks = pc.getSenders().map(s => s.track);
+      stream.getTracks().forEach(track => {
+        if (!currentTracks.includes(track)) {
+          pc.addTrack(track, stream);
+        }
+      });
+    }
+  };
+
   const initPatientWebRTC = async () => {
+    if (pcRef.current) {
+      try { pcRef.current.close(); } catch (e) {}
+    }
     const pc = new RTCPeerConnection({
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
@@ -343,33 +389,10 @@ export default function App() {
         stream = new MediaStream([event.track]);
       }
       setRemoteStream(stream);
-      setUseSimulatedVideo(false);
+      setRemoteVideoSim(false);
     };
 
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      localStreamRef.current = stream;
-      setLocalStream(stream);
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
-      setUseSimulatedVideo(false);
-    } catch (err) {
-      console.warn("Camera capture unavailable. Operating fallback visualizers.", err);
-      setUseSimulatedVideo(true);
-      startFallbackCanvasLoop();
-      
-      // Await canvas element render and capture its stream before creating the offer
-      await new Promise(resolve => setTimeout(resolve, 300));
-      if (localCanvasRef.current) {
-        try {
-          const canvasStream = localCanvasRef.current.captureStream(15);
-          localStreamRef.current = canvasStream;
-          setLocalStream(canvasStream);
-          canvasStream.getTracks().forEach(track => pc.addTrack(track, canvasStream));
-        } catch (cErr) {
-          console.warn("Failed to capture canvas stream", cErr);
-        }
-      }
-    }
+    await addLocalTracksToPc(pc);
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
@@ -724,6 +747,8 @@ export default function App() {
       wsRef.current = null;
     }
     setCallDuration(0);
+    setLocalVideoSim(true);
+    setRemoteVideoSim(true);
   };
 
   const formatTimer = (totalSeconds) => {
@@ -803,11 +828,16 @@ export default function App() {
           setChatLog(prev => [...prev, { sender: 'patient', text: data.message }]);
         } else if (data.type === 'system') {
           setChatLog(prev => [...prev, { sender: 'system', text: data.message }]);
+          if (data.message && data.message.includes("Patient connected")) {
+            console.log("Patient joined the session. Preparing WebRTC PeerConnection...");
+            initDoctorWebRTC();
+          }
         } else if (data.type === 'webrtc') {
           const pc = pcRef.current;
           if (!pc) return;
           if (data.offer) {
             await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+            await addLocalTracksToPc(pc);
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
             sendWsMessage({ type: 'webrtc', answer: { type: answer.type, sdp: answer.sdp } });
@@ -832,6 +862,9 @@ export default function App() {
   };
 
   const initDoctorWebRTC = async () => {
+    if (pcRef.current) {
+      try { pcRef.current.close(); } catch (e) {}
+    }
     const pc = new RTCPeerConnection({
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
@@ -853,33 +886,10 @@ export default function App() {
         stream = new MediaStream([event.track]);
       }
       setRemoteStream(stream);
-      setUseSimulatedVideo(false);
+      setRemoteVideoSim(false);
     };
 
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      localStreamRef.current = stream;
-      setLocalStream(stream);
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
-      setUseSimulatedVideo(false);
-    } catch (err) {
-      console.warn("Doctor camera capture unavailable, starting canvas loop", err);
-      setUseSimulatedVideo(true);
-      startFallbackCanvasLoop();
-      
-      // Await canvas element render and capture its stream before answer negotiation
-      await new Promise(resolve => setTimeout(resolve, 300));
-      if (localCanvasRef.current) {
-        try {
-          const canvasStream = localCanvasRef.current.captureStream(15);
-          localStreamRef.current = canvasStream;
-          setLocalStream(canvasStream);
-          canvasStream.getTracks().forEach(track => pc.addTrack(track, canvasStream));
-        } catch (cErr) {
-          console.warn("Failed to capture doctor canvas stream", cErr);
-        }
-      }
-    }
+    await addLocalTracksToPc(pc);
   };
 
   const handleSendDoctorLiveChatMessage = () => {
@@ -1164,7 +1174,7 @@ export default function App() {
         {/* Left Column: Face-to-face feeds */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', position: 'relative' }}>
           <div className="glass-panel" style={{ flex: 1, position: 'relative', overflow: 'hidden', borderRadius: '16px', background: '#090d16' }}>
-            {useSimulatedVideo ? (
+            {remoteVideoSim ? (
               <canvas ref={remoteCanvasRef} width="640" height="480" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></canvas>
             ) : (
               <video ref={remoteVideoRef} autoPlay playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></video>
@@ -1172,7 +1182,7 @@ export default function App() {
             
             {/* Float PIP feed */}
             <div style={{ position: 'absolute', bottom: '15px', right: '15px', width: '130px', height: '100px', borderRadius: '8px', border: '2px solid var(--accent)', overflow: 'hidden', zIndex: 10, background: '#000' }}>
-              {useSimulatedVideo ? (
+              {localVideoSim ? (
                 <canvas ref={localCanvasRef} width="160" height="120" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></canvas>
               ) : (
                 <video ref={localVideoRef} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></video>
@@ -1531,14 +1541,14 @@ export default function App() {
             {/* Left: Video streams and Call actions */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div className="glass-panel" style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#090d16', borderRadius: '16px' }}>
-                {useSimulatedVideo ? (
+                {remoteVideoSim ? (
                   <canvas ref={remoteCanvasRef} width="640" height="480" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></canvas>
                 ) : (
                   <video ref={remoteVideoRef} autoPlay playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></video>
                 )}
 
                 <div style={{ position: 'absolute', bottom: '15px', right: '15px', width: '130px', height: '100px', borderRadius: '8px', border: '2px solid var(--accent)', overflow: 'hidden', zIndex: 10, background: '#000' }}>
-                  {useSimulatedVideo ? (
+                  {localVideoSim ? (
                     <canvas ref={localCanvasRef} width="160" height="120" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></canvas>
                   ) : (
                     <video ref={localVideoRef} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></video>
