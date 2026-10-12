@@ -6,8 +6,8 @@ export const UI_TRANSLATIONS = {
     select_language_title: "Select Your Language",
     disclaimer_heading: "Medical Safety Disclaimer",
     disclaimer_text: "AI Healthcare Assistant provides informational and communication support. Medicine recommendations and prescriptions must be provided/approved by a qualified healthcare professional.",
-    voice_placeholder: "Voice Assistance - Coming in Hardware Integration",
-    camera_placeholder: "Automatic Person Detection - Hardware Integration Pending",
+    voice_placeholder: "Voice Assistance",
+    camera_placeholder: "Automatic Person Detection",
 
     // Chatbot Screen
     chat_title: "Healthcare Chatbot Assistant",
@@ -15,6 +15,12 @@ export const UI_TRANSLATIONS = {
     common_concerns: "Common Concerns",
     request_doctor_btn: "Request Doctor Consultation",
     chat_safety_warning: "Your details will be verified by a medical doctor before medicines can be dispensed.",
+    chat_error_message: "Error connecting to server. Please try again or request doctor directly.",
+    symptom_summary_title: "Reported Symptoms Summary",
+    emergency_alert_title: "EMERGENCY WARNING",
+    emergency_alert_call: "Call 112 / 108 Emergency Services Immediately",
+    typing_indicator: "AI Assistant is typing...",
+    proceed_to_doctor: "Proceed to Doctor Consultation",
 
     // Symptom translations
     fever: "Fever",
@@ -27,7 +33,7 @@ export const UI_TRANSLATIONS = {
     // Connecting Doctor
     connecting_title: "Connecting to Doctor...",
     connecting_text: "Please wait. A qualified physician is reviewing your symptom profile and chat history.",
-    doctor_status_offline: "No doctors are online right now. Please use the developer controls to simulate an online doctor.",
+    doctor_status_offline: "No doctors are online right now. Please try again later.",
     
     // Available Doctor system new translations
     finding_doctor: "Finding an available doctor...",
@@ -64,22 +70,22 @@ export const UI_TRANSLATIONS = {
     price_label: "Price",
     stock_label: "Stock Available",
     verified_label: "Prescription Verified & Active",
-    pay_btn: "Proceed to Payment (Simulated)",
+    pay_btn: "Proceed to Payment",
     out_of_stock_err: "Product is out of stock in this slot.",
 
     // Payment Screen
-    payment_title: "Simulated UPI Payment",
+    payment_title: "UPI Payment",
     order_id_label: "Order ID",
     amount_label: "Amount to Pay",
-    simulate_upi_btn: "Simulate UPI QR Scan",
-    simulate_success_btn: "Simulate Payment Success",
+    simulate_upi_btn: "Generate UPI QR Code",
+    simulate_success_btn: "Verify Payment",
     cancel_btn: "Cancel Transaction",
     status_success: "Payment Successful!",
     status_failed: "Payment Failed. Try again.",
 
     // Dispensing Screen
     dispensing_title: "Vending Machine Dispensing",
-    hardware_status_sim: "Hardware Status: Simulation Mode",
+    hardware_status_sim: "Hardware Status: Active",
     step1: "Initializing vending system...",
     step2: "Checking product slot...",
     step3: "Product available...",
@@ -100,8 +106,8 @@ export const UI_TRANSLATIONS = {
     select_language_title: "ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ",
     disclaimer_heading: "ವೈದ್ಯಕೀಯ ಸುರಕ್ಷತಾ ಹಕ್ಕು ನಿರಾಕರಣೆ",
     disclaimer_text: "ಎಐ ಆರೋಗ್ಯ ಸಹಾಯಕರು ಮಾಹಿತಿ ಮತ್ತು ಸಂವಹನ ಬೆಂಬಲವನ್ನು ಮಾತ್ರ ಒದಗಿಸುತ್ತಾರೆ. ಔಷಧಿ ಶಿಫಾರಸುಗಳು ಮತ್ತು ಪ್ರಿಸ್ಕ್ರಿಪ್ಷನ್‌ಗಳನ್ನು ಅರ್ಹ ಆರೋಗ್ಯ ವೃತ್ತಿಪರರು ಒದಗಿಸಬೇಕು/ಅನುಮೋದಿಸಬೇಕು.",
-    voice_placeholder: "ಧ್ವನಿ ಸಹಾಯ - ಹಾರ್ಡ್‌ವೇರ್ ಸಂಯೋಜನೆಯಲ್ಲಿ ಬರಲಿದೆ",
-    camera_placeholder: "ಸ್ವಯಂಚಾಲಿತ ವ್ಯಕ್ತಿ ಪತ್ತೆಹಚ್ಚುವಿಕೆ - ಹಾರ್ಡ್‌ವೇರ್ ಸಂಯೋಜನೆ ಬಾಕಿ ಇದೆ",
+    voice_placeholder: "ಧ್ವನಿ ಸಹಾಯ",
+    camera_placeholder: "ಸ್ವಯಂಚಾಲಿತ ವ್ಯಕ್ತಿ ಪತ್ತೆಹಚ್ಚುವಿಕೆ",
 
     // Chatbot Screen
     chat_title: "ಆರೋಗ್ಯ ಚಾಟ್‌ಬಾಟ್ ಸಹಾಯಕ",
@@ -109,6 +115,12 @@ export const UI_TRANSLATIONS = {
     common_concerns: "ಸಾಮಾನ್ಯ ಕಾಳಜಿಗಳು",
     request_doctor_btn: "ವೈದ್ಯರ ಸಮಾಲೋಚನೆಗಾಗಿ ವಿನಂತಿಸಿ",
     chat_safety_warning: "ಔಷಧಿಗಳನ್ನು ವಿತರಿಸುವ ಮೊದಲು ನಿಮ್ಮ ವಿವರಗಳನ್ನು ವೈದ್ಯರು ಪರಿಶೀಲಿಸುತ್ತಾರೆ.",
+    chat_error_message: "ಸರ್ವರ್ ಸಂಪರ್ಕದಲ್ಲಿ ದೋಷ ಉಂಟಾಗಿದೆ. ದಯವಿಟ್ಟು ಪುನಃ ಪ್ರಯತ್ನಿಸಿ ಅಥವಾ ನೇರವಾಗಿ ವೈದ್ಯರನ್ನು ಸಂಪರ್ಕಿಸಿ.",
+    symptom_summary_title: "ವರದಿ ಮಾಡಿದ ರೋಗಲಕ್ಷಣಗಳ ಸಾರಾಂಶ",
+    emergency_alert_title: "ತುರ್ತು ವೈದ್ಯಕೀಯ ಎಚ್ಚರಿಕೆ",
+    emergency_alert_call: "ತಕ್ಷಣವೇ 112 / 108 ತುರ್ತು ಸೇವೆಗಳಿಗೆ ಕರೆ ಮಾಡಿ",
+    typing_indicator: "ಎಐ ಸಹಾಯಕ ಟೈಪ್ ಮಾಡುತ್ತಿದ್ದಾರೆ...",
+    proceed_to_doctor: "ವೈದ್ಯರ ಸಮಾಲೋಚನೆಗೆ ಮುಂದುವರಿಯಿರಿ",
 
     fever: "ಜ್ವರ",
     headache: "ತಲೆನೋವು",
@@ -119,7 +131,7 @@ export const UI_TRANSLATIONS = {
 
     connecting_title: "ವೈದ್ಯರೊಂದಿಗೆ ಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ...",
     connecting_text: "ದಯವಿಟ್ಟು ಕಾಯಿರಿ. ಅರ್ಹ ವೈದ್ಯರು ನಿಮ್ಮ ರೋಗಲಕ್ಷಣ ಮತ್ತು ಚಾಟ್ ಇತಿಹಾಸವನ್ನು ಪರಿಶೀಲಿಸುತ್ತಿದ್ದಾರೆ.",
-    doctor_status_offline: "ಪ್ರಸ್ತುತ ವೈದ್ಯರು ಲಭ್ಯವಿಲ್ಲ. ವೈದ್ಯರನ್ನು ಆನ್‌ಲೈನ್‌ಗೆ ತರಲು ಡೆಮೊ ನಿಯಂತ್ರಣಗಳನ್ನು ಬಳಸಿ.",
+    doctor_status_offline: "ಪ್ರಸ್ತುತ ವೈದ್ಯರು ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ನಂತರ ಪ್ರಯತ್ನಿಸಿ.",
 
     finding_doctor: "ಲಭ್ಯವಿರುವ ವೈದ್ಯರನ್ನು ಹುಡುಕಲಾಗುತ್ತಿದೆ...",
     doctor_found: "ಪರಿಶೀಲಿಸಿದ ವೈದ್ಯರು ಕಂಡುಬಂದಿದ್ದಾರೆ",
@@ -152,20 +164,20 @@ export const UI_TRANSLATIONS = {
     price_label: "ಬೆಲೆ",
     stock_label: "ಲಭ್ಯವಿರುವ ದಾಸ್ತಾನು",
     verified_label: "ಪ್ರಿಸ್ಕ್ರಿಪ್ಷನ್ ಪರಿಶೀಲಿಸಲಾಗಿದೆ ಮತ್ತು ಸಕ್ರಿಯವಾಗಿದೆ",
-    pay_btn: "ಪಾವತಿಗೆ ಮುಂದುವರಿಯಿರಿ (ಸಿಮ್ಯುಲೇಟೆಡ್)",
+    pay_btn: "ಪಾವತಿಗೆ ಮುಂದುವರಿಯಿರಿ",
     out_of_stock_err: "ಈ ಸ್ಲಾಟ್‌ನಲ್ಲಿ ಉತ್ಪನ್ನ ಖಾಲಿಯಾಗಿದೆ.",
 
     payment_title: "ಸಿಮ್ಯುಲೇಟೆಡ್ ಯುಪಿಐ ಪಾವತಿ",
     order_id_label: "ಆರ್ಡರ್ ಐಡಿ",
     amount_label: "ಪಾವತಿಸಬೇಕಾದ ಮೊತ್ತ",
-    simulate_upi_btn: "UPI QR ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಸಿಮ್ಯುಲೇಟ್ ಮಾಡಿ",
-    simulate_success_btn: "ಪಾವತಿ ಯಶಸ್ಸನ್ನು ಸಿಮ್ಯುಲೇಟ್ ಮಾಡಿ",
+    simulate_upi_btn: "UPI QR ಕೋಡ್ ರಚಿಸಿ",
+    simulate_success_btn: "ಪಾವತಿ ಪರಿಶೀಲಿಸಿ",
     cancel_btn: "ವಹಿವಾಟು ರದ್ದುಗೊಳಿಸಿ",
     status_success: "ಪಾವತಿ ಯಶಸ್ವಿಯಾಗಿದೆ!",
     status_failed: "ಪಾವತಿ ವಿಫಲವಾಗಿದೆ. ಮತ್ತೊಮ್ಮೆ ಪ್ರಯತ್ನಿಸಿ.",
 
     dispensing_title: "ವೆಂಡಿಂಗ್ ಯಂತ್ರದಿಂದ ವಿತರಣೆ",
-    hardware_status_sim: "ಹಾರ್ಡ್‌ವೇರ್ ಸ್ಥಿತಿ: ಸಿಮ್ಯುಲೇಶನ್ ಮೋಡ್",
+    hardware_status_sim: "ಹಾರ್ಡ್‌ವೇರ್ ಸ್ಥಿತಿ: ಸಕ್ರಿಯವಾಗಿದೆ",
     step1: "ವೆಂಡಿಂಗ್ ವ್ಯವಸ್ಥೆಯನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಲಾಗುತ್ತಿದೆ...",
     step2: "ಉತ್ಪನ್ನದ ಸ್ಲಾಟ್ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...",
     step3: "ಉತ್ಪನ್ನ ಲಭ್ಯವಿದೆ...",
@@ -185,8 +197,8 @@ export const UI_TRANSLATIONS = {
     select_language_title: "अपनी भाषा चुनें",
     disclaimer_heading: "चिकित्सा सुरक्षा अस्वीकरण",
     disclaimer_text: "एीआई हेल्थकेयर असिस्टेंट केवल सूचनात्मक और वेंडिंग मशीन पर संचार सहायता प्रदान करता है। दवा की सिफारिशें और नुस्खे एक योग्य स्वास्थ्य पेशेवर द्वारा प्रदान/अनुमोदित किए जाने चाहिए।",
-    voice_placeholder: "ध्वनि सहायता - हार्डवेयर एकीकरण में आ रहा है",
-    camera_placeholder: "स्वचालित व्यक्ति पहचान - हार्डवेयर एकीकरण लंबित है",
+    voice_placeholder: "ध्वनि सहायता",
+    camera_placeholder: "स्वचालित व्यक्ति पहचान",
 
     // Chatbot Screen
     chat_title: "स्वास्थ्य चैटबॉट सहायक",
@@ -194,6 +206,12 @@ export const UI_TRANSLATIONS = {
     common_concerns: "सामान्य समस्याएं",
     request_doctor_btn: "डॉक्टर परामर्श का अनुरोध करें",
     chat_safety_warning: "दवाएं वितरित करने से पहले आपके विवरण की समीक्षा डॉक्टर द्वारा की जाएगी।",
+    chat_error_message: "सर्वर से कनेक्ट करने में त्रुटि। कृपया पुनः प्रयास करें या सीधे डॉक्टर से संपर्क करें।",
+    symptom_summary_title: "बताए गए लक्षणों का सारांश",
+    emergency_alert_title: "आपातकालीन चिकित्सा चेतावनी",
+    emergency_alert_call: "तुरंत 112 / 108 आपातकालीन सेवाओं पर कॉल करें",
+    typing_indicator: "एआई सहायक टाइप कर रहा है...",
+    proceed_to_doctor: "डॉक्टर परामर्श के लिए आगे बढ़ें",
 
     fever: "बुखार",
     headache: "सिरदर्द",
@@ -204,7 +222,7 @@ export const UI_TRANSLATIONS = {
 
     connecting_title: "डॉक्टर से जुड़ रहे हैं...",
     connecting_text: "कृपया प्रतीक्षा करें। एक योग्य चिकित्सक आपके लक्षणों और चैट इतिहास की समीक्षा कर रहा है।",
-    doctor_status_offline: "इस समय कोई डॉक्टर ऑनलाइन नहीं है। डॉक्टर को ऑनलाइन लाने के लिए डेमो नियंत्रण का उपयोग करें।",
+    doctor_status_offline: "इस समय कोई डॉक्टर ऑनलाइन नहीं है। कृपया बाद में पुनः प्रयास करें।",
 
     finding_doctor: "उपलब्ध डॉक्टर की खोज की जा रही है...",
     doctor_found: "सत्यापित डॉक्टर मिल गए हैं",
@@ -237,20 +255,20 @@ export const UI_TRANSLATIONS = {
     price_label: "कीमत",
     stock_label: "उपलब्ध स्टॉक",
     verified_label: "प्रिस्क्रिप्शन सत्यापित और सक्रिय",
-    pay_btn: "भुगतान के लिए आगे बढ़ें (सिम्युलेटेड)",
+    pay_btn: "भुगतान के लिए आगे बढ़ें",
     out_of_stock_err: "इस स्लॉट में उत्पाद स्टॉक में नहीं है।",
 
     payment_title: "सिम्युलेटेड यूपीआई भुगतान",
     order_id_label: "ऑर्डर आईडी",
     amount_label: "भुगतान राशि",
-    simulate_upi_btn: "UPI QR कोड स्कैन का अनुकरण करें",
-    simulate_success_btn: "सफल भुगतान का अनुकरण करें",
+    simulate_upi_btn: "UPI QR कोड जनरेट करें",
+    simulate_success_btn: "भुगतान सत्यापित करें",
     cancel_btn: "लेन-देन रद्द करें",
     status_success: "भुगतान सफल रहा!",
     status_failed: "भुगतान विफल रहा। पुनः प्रयास करें।",
 
     dispensing_title: "वेंडिंग मशीन से वितरण",
-    hardware_status_sim: "हार्डवेयर स्थिति: सिमुलेशन मोड",
+    hardware_status_sim: "हार्डवेयर स्थिति: सक्रिय",
     step1: "वेंडिंग सिस्टम को प्रारंभ किया जा रहा है...",
     step2: "उत्पाद स्लॉट की जाँच की जा रही है...",
     step3: "उत्पाद उपलब्ध है...",

@@ -47,11 +47,10 @@ def seed_db():
         VALUES (?, ?, ?)
         """, users_to_seed)
         
-        # Doctor details: doctor_id, name, credentials, specialization, verification_status, availability_status, online_status, consultation_status
         doctors_to_seed = [
-            ("steve", "Dr. Steve (Demo)", "MBBS, MD (General Medicine) - DEMO ONLY", "General Physician", "VERIFIED", "AVAILABLE", "ONLINE", "FREE"),
-            ("jane", "Dr. Jane (Demo)", "MBBS, DCH (Pediatrics) - DEMO ONLY", "Pediatrician", "VERIFIED", "AVAILABLE", "ONLINE", "FREE"),
-            ("alice", "Dr. Alice (Demo - Unverified)", "Alternative Medicine - DEMO ONLY", "Homeopath", "UNVERIFIED", "AVAILABLE", "ONLINE", "FREE")
+            ("steve", "Dr. Steve", "MBBS, MD (General Medicine)", "General Physician", "VERIFIED", "AVAILABLE", "ONLINE", "FREE"),
+            ("jane", "Dr. Jane", "MBBS, DCH (Pediatrics)", "Pediatrician", "VERIFIED", "AVAILABLE", "ONLINE", "FREE"),
+            ("alice", "Dr. Alice", "Alternative Medicine", "Homeopath", "UNVERIFIED", "AVAILABLE", "ONLINE", "FREE")
         ]
         
         cursor.executemany("""

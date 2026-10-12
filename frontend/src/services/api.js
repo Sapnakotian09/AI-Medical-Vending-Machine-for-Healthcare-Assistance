@@ -7,11 +7,15 @@ export const apiService = {
     return response.json();
   },
 
-  async sendChatMessage(message, language = 'en') {
+  async sendChatMessage(message, language = 'en', chatHistory = []) {
     const response = await fetch(`${BASE_URL}/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, language })
+      body: JSON.stringify({ 
+        message, 
+        language,
+        chat_history: chatHistory 
+      })
     });
     if (!response.ok) throw new Error("Chat request failed");
     return response.json();
@@ -71,11 +75,17 @@ export const apiService = {
     return response.json();
   },
 
-  async requestConsultation(patient_id, symptoms, language = 'en') {
+  async requestConsultation(patient_id, symptoms, language = 'en', chatHistory = [], symptomsSummary = null) {
     const response = await fetch(`${BASE_URL}/consultations/request`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ patient_id, symptoms, language })
+      body: JSON.stringify({ 
+        patient_id, 
+        symptoms, 
+        language,
+        chat_history: chatHistory,
+        symptoms_summary: symptomsSummary 
+      })
     });
     if (!response.ok) throw new Error("Consultation request failed");
     return response.json();
@@ -141,22 +151,94 @@ export const apiService = {
   },
 
   async createPayment(order_id, amount, product_name, prescription_id) {
-    const response = await fetch(`${BASE_URL}/payments/create`, {
+    const response = await fetch(`${BASE_URL}/payments/create-order`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ order_id, amount, product_name, prescription_id })
+      body: JSON.stringify({ order_id, amount, product_name, prescription_id, internal_order_id: order_id })
     });
-    if (!response.ok) throw new Error("Initiating transaction payment failed");
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.detail || "Initiating transaction payment failed");
+    }
     return response.json();
   },
 
-  async verifyPayment(order_id, transaction_reference = null) {
+  async createPaymentOrder(prescription_id, internal_order_id = null) {
+    const response = await fetch(`${BASE_URL}/payments/create-order`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 
+        prescription_id, 
+        internal_order_id,
+        order_id: internal_order_id 
+      })
+    });
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.detail || "Initiating payment order failed");
+    }
+    return response.json();
+  },
+
+  async cancelPayment(order_id) {
+    const response = await fetch(`${BASE_URL}/payments/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order_id })
+    });
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.detail || "Payment cancellation failed");
+    }
+    return response.json();
+  },
+
+  async verifyPayment(order_id, transaction_reference = null, razorpay_order_id = null, razorpay_payment_id = null, razorpay_signature = null) {
+    let body;
+    if (typeof order_id === 'object' && order_id !== null) {
+      body = order_id;
+    } else {
+      body = {
+        order_id,
+        transaction_reference,
+        razorpay_order_id,
+        razorpay_payment_id,
+        razorpay_signature
+      };
+    }
     const response = await fetch(`${BASE_URL}/payments/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ order_id, transaction_reference })
+      body: JSON.stringify(body)
     });
-    if (!response.ok) throw new Error("Verifying transaction payment failed");
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.detail || "Verifying transaction payment failed");
+    }
+    return response.json();
+  },
+
+  async dispenseMedicine(order_id, slot = null, medicine_id = null) {
+    const response = await fetch(`${BASE_URL}/dispense`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 
+        order_id, 
+        slot: slot, 
+        slot_id: slot,
+        medicine_id 
+      })
+    });
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.detail || "Dispensing execution failed");
+    }
+    return response.json();
+  },
+
+  async getPaymentStatus(orderId) {
+    const response = await fetch(`${BASE_URL}/payments/status/${orderId}`);
+    if (!response.ok) throw new Error("Retrieving payment status failed");
     return response.json();
   },
 

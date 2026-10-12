@@ -254,14 +254,16 @@ body {
   border-radius: var(--radius-md);
   line-height: 1.5;
   font-size: 1rem;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .chat-bubble-assistant {
-  background: rgba(30, 41, 59, 0.8);
+  background: rgba(30, 41, 59, 0.85);
   color: var(--text-primary);
   align-self: flex-start;
   border-bottom-left-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .chat-bubble-user {

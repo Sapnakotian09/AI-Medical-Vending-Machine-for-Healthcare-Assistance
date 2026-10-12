@@ -1,4 +1,8 @@
 import os
+from dotenv import load_dotenv
+
+# Load env variables from root directory
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), ".env"))
 
 SIMULATION_STATE = {
     "person_detected": False,

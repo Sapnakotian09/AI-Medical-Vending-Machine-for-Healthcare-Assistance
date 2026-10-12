@@ -288,7 +288,7 @@ def test_secure_payment_creation_and_verification_and_dispense():
     # 4. Attempt to dispense BEFORE payment verification -> should fail with 400 (Check 5 fails)
     disp_res = client.post("/api/dispense", json={"order_id": order_id, "slot_id": slot_id})
     assert disp_res.status_code == 400
-    assert "Check 5 failed" in disp_res.json()["detail"]
+    assert "Payment has not been verified" in disp_res.json()["detail"] or "Check 5 failed" in disp_res.json()["detail"]
     
     # 5. Verify payment server-side
     verify_res = client.post("/api/payments/verify", json={"order_id": order_id, "transaction_reference": "REF-UPI-TEST"})

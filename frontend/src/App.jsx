@@ -24,6 +24,8 @@ export default function App() {
   const [dispenseStatus, setDispenseStatus] = useState('PENDING');
   const [aiExplanation, setAiExplanation] = useState('');
   const [simulatedUPIActive, setSimulatedUPIActive] = useState(false);
+  const [razorpayOrderId, setRazorpayOrderId] = useState('');
+  const [razorpayKeyId, setRazorpayKeyId] = useState('');
 
   // System status states (shown only in developer mode)
   const [systemHealth, setSystemHealth] = useState(null);
@@ -56,6 +58,9 @@ export default function App() {
 
   // Chat controls
   const [chatInput, setChatInput] = useState('');
+  const [isChatLoading, setIsChatLoading] = useState(false);
+  const [isEmergencyDetected, setIsEmergencyDetected] = useState(false);
+  const [symptomSummaryText, setSymptomSummaryText] = useState(null);
   const chatBottomRef = useRef(null);
 
   // WebRTC Call elements & timers
@@ -67,6 +72,8 @@ export default function App() {
   const [chatLog, setChatLog] = useState([]); // live call text chat log
   const [liveChatInput, setLiveChatInput] = useState('');
   const [matchedDoctor, setMatchedDoctor] = useState(null);
+  const [isRemoteCameraOn, setIsRemoteCameraOn] = useState(true);
+  const [isRemoteMuted, setIsRemoteMuted] = useState(false);
 
   const [localStream, setLocalStream] = useState(null);
   const [remoteStream, setRemoteStream] = useState(null);
@@ -204,6 +211,9 @@ export default function App() {
   const handleSelectLanguage = (langCode) => {
     setLanguage(langCode);
     setScreen('chat');
+    setIsChatLoading(false);
+    setIsEmergencyDetected(false);
+    setSymptomSummaryText(null);
     setChatHistory([
       { sender: 'assistant', text: UI_TRANSLATIONS[langCode].welcome }
     ]);
@@ -211,23 +221,38 @@ export default function App() {
 
   const handleSendChat = async (textToSend = null) => {
     const message = textToSend || chatInput;
-    if (!message.trim()) return;
+    if (!message.trim() || isChatLoading) return;
 
     const updatedHistory = [...chatHistory, { sender: 'user', text: message }];
     setChatHistory(updatedHistory);
     setChatInput('');
-    if (symptoms === '') {
-      setSymptoms(message);
-    }
+    setIsChatLoading(true);
 
     setTimeout(() => chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
 
     try {
-      const reply = await apiService.sendChatMessage(message, language);
+      const reply = await apiService.sendChatMessage(message, language, chatHistory);
       setChatHistory(prev => [...prev, { sender: 'assistant', text: reply.response }]);
+      
+      if (reply.is_emergency) {
+        setIsEmergencyDetected(true);
+      }
+      if (reply.symptom_summary) {
+        setSymptomSummaryText(reply.symptom_summary);
+        setSymptoms(reply.symptom_summary);
+      } else if (reply.detected_symptom && reply.detected_symptom !== 'other') {
+        if (!symptoms || symptoms.length < 5) {
+          setSymptoms(reply.detected_symptom);
+        }
+      } else if (!symptoms && message.trim().length > 3 && reply.stage !== 'greeting' && reply.stage !== 'out_of_scope') {
+        setSymptoms(message);
+      }
       setTimeout(() => chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
     } catch (err) {
-      setChatHistory(prev => [...prev, { sender: 'assistant', text: "Error connecting to server." }]);
+      const errMsg = UI_TRANSLATIONS[language]?.chat_error_message || "Error connecting to server. Please try again.";
+      setChatHistory(prev => [...prev, { sender: 'assistant', text: errMsg }]);
+    } finally {
+      setIsChatLoading(false);
     }
   };
 
@@ -235,7 +260,8 @@ export default function App() {
   const handleRequestDoctor = async () => {
     try {
       setScreen('searching');
-      const res = await apiService.requestConsultation(patientId, symptoms || "General Health Concern", language);
+      const activeSymptoms = symptomSummaryText || symptoms || "General Health Concern";
+      const res = await apiService.requestConsultation(patientId, activeSymptoms, language, chatHistory, symptomSummaryText);
       
       // Keep tracking the request ID for backend compatibility
       setRequestId(res.legacy_request_id);
@@ -293,6 +319,12 @@ export default function App() {
         const data = JSON.parse(event.data);
         if (data.type === 'chat') {
           setChatLog(prev => [...prev, { sender: 'doctor', text: data.message }]);
+        } else if (data.type === 'media_toggle') {
+          if (data.trackType === 'video') {
+            setIsRemoteCameraOn(data.enabled);
+          } else if (data.trackType === 'audio') {
+            setIsRemoteMuted(!data.enabled);
+          }
         } else if (data.type === 'system') {
           setChatLog(prev => [...prev, { sender: 'system', text: data.message }]);
           if (data.message && data.message.includes("Doctor connected")) {
@@ -513,21 +545,33 @@ export default function App() {
   };
 
   const handleToggleMute = () => {
+    const nextMuted = !isMuted;
     if (localStreamRef.current) {
       localStreamRef.current.getAudioTracks().forEach(track => {
-        track.enabled = isMuted;
+        track.enabled = !nextMuted;
       });
     }
-    setIsMuted(!isMuted);
+    setIsMuted(nextMuted);
+    sendWsMessage({
+      type: 'media_toggle',
+      trackType: 'audio',
+      enabled: !nextMuted
+    });
   };
 
   const handleToggleCamera = () => {
+    const nextCameraState = !isCameraOn;
     if (localStreamRef.current) {
       localStreamRef.current.getVideoTracks().forEach(track => {
-        track.enabled = !isCameraOn;
+        track.enabled = nextCameraState;
       });
     }
-    setIsCameraOn(!isCameraOn);
+    setIsCameraOn(nextCameraState);
+    sendWsMessage({
+      type: 'media_toggle',
+      trackType: 'video',
+      enabled: nextCameraState
+    });
   };
 
   const handleEndCall = async () => {
@@ -639,67 +683,197 @@ export default function App() {
     setScreen('confirm');
   };
 
-  // 4. Initiates payment transaction record on backend
+  // 4. Initiates payment transaction record on backend and returns Razorpay order info
   const handleProceedToPayment = async () => {
     try {
-      await apiService.createPayment(orderId, price, productName, prescription.prescription_id);
+      const res = await apiService.createPaymentOrder(prescription?.prescription_id, orderId);
+      if (res.order_id) setOrderId(res.order_id);
+      if (res.amount) setPrice(res.amount);
+      if (res.product_name) setProductName(res.product_name);
+      if (res.slot_id) setSlotId(res.slot_id);
+      setRazorpayOrderId(res.razorpay_order_id);
+      setRazorpayKeyId(res.key_id);
+      setPaymentStatus('PENDING');
       setScreen('payment');
     } catch (err) {
-      alert("Failed to initialize payment order.");
+      alert(`Failed to initialize payment order: ${err.message}`);
     }
   };
 
-  // 5. Verifies simulated payment status server-side
-  const handleSimulatePaymentSuccess = async () => {
-    try {
-      const res = await apiService.verifyPayment(orderId, "REF-UPI-SIM-MOCK");
-      if (res.success && res.payment_status === "SUCCESS") {
-        setPaymentStatus("SUCCESS");
-        setScreen('dispensing');
-        runDispenseSimulation();
-      } else {
-        alert("Payment verification pending or failed.");
+  const loadRazorpayScript = () => {
+    return new Promise((resolve) => {
+      if (window.Razorpay) {
+        resolve(true);
+        return;
       }
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
+  const handleCancelPayment = async () => {
+    if (orderId) {
+      try {
+        await apiService.cancelPayment(orderId);
+      } catch (e) {
+        console.warn("Cancel payment error:", e);
+      }
+    }
+    setPaymentStatus('CANCELLED');
+    handleReturnHome();
+  };
+
+  const handleSimulatedTestPayment = async () => {
+    setPaymentStatus('PROCESSING');
+    setTimeout(async () => {
+      try {
+        const res = await apiService.verifyPayment({
+          order_id: orderId,
+          razorpay_order_id: razorpayOrderId || `order_test_${orderId}`,
+          razorpay_payment_id: `pay_test_${Date.now()}`,
+          razorpay_signature: `sig_test_${orderId}`
+        });
+        
+        if (res.success && res.payment_status === "SUCCESS" && res.payment_verified) {
+          setPaymentStatus("SUCCESS");
+          setScreen('dispensing');
+          runDispenseSimulation(res.slot || slotId);
+        } else {
+          setPaymentStatus("FAILED");
+          alert("Payment verification failed. Dispensing not authorized.");
+        }
+      } catch (err) {
+        setPaymentStatus("FAILED");
+        alert(`Verification failed: ${err.message}. Dispensing not authorized.`);
+      }
+    }, 1000);
+  };
+
+  const handlePayNow = async () => {
+    setPaymentStatus('PROCESSING');
+
+    // Dynamic mock fallback for local simulator
+    if (razorpayOrderId && (razorpayOrderId.startsWith("rzp_mock_") || razorpayOrderId.startsWith("order_test_"))) {
+      handleSimulatedTestPayment();
+      return;
+    }
+
+    const loaded = await loadRazorpayScript();
+    if (!loaded) {
+      console.warn("Razorpay SDK not loaded; triggering test simulator fallback.");
+      handleSimulatedTestPayment();
+      return;
+    }
+
+    const options = {
+      key: razorpayKeyId || "rzp_test_placeholder",
+      amount: Math.round(price * 100), // paise
+      currency: "INR",
+      name: "AI Medical Vending Machine",
+      description: `Payment for prescription: ${productName}`,
+      order_id: razorpayOrderId,
+      handler: async function (response) {
+        setPaymentStatus('VERIFYING');
+        try {
+          const res = await apiService.verifyPayment({
+            order_id: orderId,
+            razorpay_order_id: response.razorpay_order_id,
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_signature: response.razorpay_signature
+          });
+          
+          if (res.success && res.payment_status === "SUCCESS" && res.payment_verified) {
+            setPaymentStatus("SUCCESS");
+            setScreen('dispensing');
+            runDispenseSimulation(res.slot || slotId);
+          } else {
+            setPaymentStatus("FAILED");
+            alert("Payment signature verification failed. Dispensing not authorized.");
+          }
+        } catch (err) {
+          setPaymentStatus("FAILED");
+          alert(`Verification failed: ${err.message}. Dispensing not authorized.`);
+        }
+      },
+      prefill: {
+        name: "Patient",
+        email: "patient@healthcare.com",
+        contact: "9999999999"
+      },
+      theme: {
+        color: "#0f172a"
+      },
+      modal: {
+        ondismiss: function () {
+          setPaymentStatus('CANCELLED');
+        }
+      }
+    };
+
+    try {
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', function (resp) {
+        setPaymentStatus('FAILED');
+        alert(`Payment failed: ${resp.error.description}`);
+      });
+      rzp.open();
     } catch (err) {
-      alert("Failed to verify payment server-side.");
+      console.warn("Error opening Razorpay modal:", err);
+      handleSimulatedTestPayment();
     }
   };
 
   const [dispenseStep, setDispenseStep] = useState(1);
   const [dispenseDone, setDispenseDone] = useState(false);
+  const [dispenseError, setDispenseError] = useState(null);
 
-  const runDispenseSimulation = async () => {
-    setDispenseStep(1);
+  const runDispenseSimulation = async (slotToUse = null) => {
+    setDispenseStep(1); // 1: "Payment Verified"
     setDispenseDone(false);
+    setDispenseError(null);
+    setDispenseStatus("PROCESSING");
     
-    // Simulate frontend micro steps
-    const stepTimes = [800, 1600, 2400, 3200, 4200];
-    stepTimes.forEach((time, index) => {
-      setTimeout(() => {
-        setDispenseStep(index + 2);
-      }, time);
-    });
+    // Transition to 2: "Preparing Medicine..."
+    setTimeout(() => {
+      setDispenseStep(2);
+    }, 1200);
 
-    try {
-      // Hit backend dispensing validator
-      const res = await apiService.dispenseProduct(orderId, slotId);
-      if (res.success) {
-        setTimeout(() => {
-          setDispenseDone(true);
-          setDispenseStatus("SUCCESS");
-          setScreen('completion');
-        }, 5000);
+    // Transition to 3: "Dispensing Medicine..." & call backend dispense API
+    setTimeout(async () => {
+      setDispenseStep(3);
+      try {
+        const dispenseRes = await apiService.dispenseMedicine(orderId, slotToUse || slotId, productName);
+        if (dispenseRes.success) {
+          // Transition to 4: "Medicine Dispensed Successfully"
+          setTimeout(() => {
+            setDispenseStep(4);
+            setDispenseDone(true);
+            setDispenseStatus("SUCCESS");
+            setTimeout(() => {
+              setScreen('completion');
+            }, 2500);
+          }, 1500);
+        } else {
+          setDispenseStatus("FAILED");
+          setDispenseError(dispenseRes.message || "Mechanical dispensing simulator failed.");
+        }
+      } catch (err) {
+        setDispenseStatus("FAILED");
+        setDispenseError(err.message || "Dispensing mechanism failed.");
       }
-    } catch (err) {
-      alert(`Vending machine failed to dispense: ${err.message}`);
-      setScreen('confirm');
-    }
+    }, 2400);
   };
 
   const handleReturnHome = () => {
     setScreen('welcome');
     setSymptoms('');
     setChatHistory([]);
+    setIsChatLoading(false);
+    setIsEmergencyDetected(false);
+    setSymptomSummaryText(null);
     setRequestId(null);
     setActiveConsultation(null);
     setPrescription(null);
@@ -749,6 +923,10 @@ export default function App() {
     setCallDuration(0);
     setLocalVideoSim(true);
     setRemoteVideoSim(true);
+    setIsCameraOn(true);
+    setIsMuted(false);
+    setIsRemoteCameraOn(true);
+    setIsRemoteMuted(false);
   };
 
   const formatTimer = (totalSeconds) => {
@@ -826,6 +1004,12 @@ export default function App() {
         const data = JSON.parse(event.data);
         if (data.type === 'chat') {
           setChatLog(prev => [...prev, { sender: 'patient', text: data.message }]);
+        } else if (data.type === 'media_toggle') {
+          if (data.trackType === 'video') {
+            setIsRemoteCameraOn(data.enabled);
+          } else if (data.trackType === 'audio') {
+            setIsRemoteMuted(!data.enabled);
+          }
         } else if (data.type === 'system') {
           setChatLog(prev => [...prev, { sender: 'system', text: data.message }]);
           if (data.message && data.message.includes("Patient connected")) {
@@ -1016,10 +1200,10 @@ export default function App() {
             <span>⚠️</span> Standby Mode
           </div>
           <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '15px' }}>
-            The machine is idle. To activate, simulate a person approaching the machine.
+            The machine is idle. Please activate the proximity sensor to start.
           </p>
           <button className="touch-btn touch-btn-primary glow-effect" onClick={() => handleToggleState('person_detected', personDetected)}>
-            Simulate Person Detection Sensor
+            Activate Proximity Sensor
           </button>
         </div>
       ) : (
@@ -1036,11 +1220,6 @@ export default function App() {
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: '15px', color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '20px' }}>
-        <span>🎙️ {t('voice_placeholder')}</span>
-        <span>|</span>
-        <span>📷 {t('camera_placeholder')}</span>
-      </div>
 
       <div className="disclaimer-box" style={{ maxWidth: '600px' }}>
         <strong>{t('disclaimer_heading')}</strong>: {t('disclaimer_text')}
@@ -1066,12 +1245,84 @@ export default function App() {
         <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Patient ID: <strong>{patientId}</strong></span>
       </div>
 
+      {isEmergencyDetected && (
+        <div style={{
+          background: 'rgba(239, 68, 68, 0.15)',
+          border: '2px solid #ef4444',
+          borderRadius: '12px',
+          padding: '12px 16px',
+          marginBottom: '14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          boxShadow: '0 0 15px rgba(239, 68, 68, 0.3)'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <span style={{ fontSize: '1.8rem' }}>🚨</span>
+            <div>
+              <strong style={{ color: '#ef4444', fontSize: '0.95rem', display: 'block' }}>
+                {t('emergency_alert_title')}
+              </strong>
+              <span style={{ color: '#fff', fontSize: '0.82rem' }}>
+                {t('emergency_alert_call')}
+              </span>
+            </div>
+          </div>
+          <a href="tel:112" style={{
+            background: '#ef4444',
+            color: '#fff',
+            padding: '8px 14px',
+            borderRadius: '8px',
+            textDecoration: 'none',
+            fontWeight: 'bold',
+            fontSize: '0.85rem',
+            whiteSpace: 'nowrap'
+          }}>
+            📞 Call 112
+          </a>
+        </div>
+      )}
+
+      {symptomSummaryText && (
+        <div style={{
+          background: 'rgba(16, 185, 129, 0.12)',
+          border: '1px solid rgba(16, 185, 129, 0.4)',
+          borderRadius: '12px',
+          padding: '12px 16px',
+          marginBottom: '12px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '10px'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ fontSize: '1.3rem' }}>📋</span>
+            <span style={{ fontSize: '0.85rem', color: '#10b981', fontWeight: 600 }}>
+              {t('symptom_summary_title')}
+            </span>
+          </div>
+          <button 
+            className="touch-btn touch-btn-primary glow-effect" 
+            onClick={handleRequestDoctor}
+            style={{ padding: '8px 16px', fontSize: '0.85rem', background: '#10b981', whiteSpace: 'nowrap' }}
+          >
+            🩺 {t('proceed_to_doctor')}
+          </button>
+        </div>
+      )}
+
       <div className="chat-container">
         {chatHistory.map((chat, index) => (
           <div key={index} className={`chat-bubble ${chat.sender === 'user' ? 'chat-bubble-user' : 'chat-bubble-assistant'}`}>
             {chat.text}
           </div>
         ))}
+        {isChatLoading && (
+          <div className="chat-bubble chat-bubble-assistant" style={{ display: 'flex', alignItems: 'center', gap: '8px', opacity: 0.85 }}>
+            <span style={{ fontSize: '0.9rem', color: 'var(--accent)' }}>💭 {t('typing_indicator')}</span>
+          </div>
+        )}
         <div ref={chatBottomRef} />
       </div>
 
@@ -1082,6 +1333,7 @@ export default function App() {
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {['fever', 'headache', 'cold', 'cough', 'body_pain', 'other'].map((concern) => (
             <button key={concern} className="touch-btn touch-btn-secondary" style={{ padding: '8px 14px', fontSize: '0.85rem' }}
+                    disabled={isChatLoading}
                     onClick={() => handleSendChat(t(concern))}>
               {t(concern)}
             </button>
@@ -1094,8 +1346,9 @@ export default function App() {
           type="text" 
           placeholder={t('chat_input_placeholder')}
           value={chatInput}
+          disabled={isChatLoading}
           onChange={(e) => setChatInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSendChat()}
+          onKeyDown={(e) => e.key === 'Enter' && !isChatLoading && handleSendChat()}
           style={{
             flex: 1,
             background: 'rgba(15, 23, 42, 0.8)',
@@ -1104,11 +1357,17 @@ export default function App() {
             color: '#fff',
             padding: '16px',
             fontSize: '1rem',
-            outline: 'none'
+            outline: 'none',
+            opacity: isChatLoading ? 0.7 : 1
           }}
         />
-        <button className="touch-btn touch-btn-primary" onClick={() => handleSendChat()} style={{ padding: '16px 24px' }}>
-          <span>➔</span>
+        <button 
+          className="touch-btn touch-btn-primary" 
+          disabled={isChatLoading || !chatInput.trim()} 
+          onClick={() => handleSendChat()} 
+          style={{ padding: '16px 24px', opacity: (isChatLoading || !chatInput.trim()) ? 0.6 : 1 }}
+        >
+          <span>{isChatLoading ? '⌛' : '➔'}</span>
         </button>
       </div>
 
@@ -1174,23 +1433,33 @@ export default function App() {
         {/* Left Column: Face-to-face feeds */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', position: 'relative' }}>
           <div className="glass-panel" style={{ flex: 1, position: 'relative', overflow: 'hidden', borderRadius: '16px', background: '#090d16' }}>
-            {remoteVideoSim ? (
+            {!isRemoteCameraOn ? (
+              <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#020617', color: '#64748b' }}>
+                <span style={{ fontSize: '3rem', marginBottom: '10px' }}>📹✕</span>
+                <span style={{ fontSize: '0.95rem', fontWeight: 600 }}>Doctor's camera is off</span>
+              </div>
+            ) : remoteVideoSim ? (
               <canvas ref={remoteCanvasRef} width="640" height="480" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></canvas>
             ) : (
-              <video ref={remoteVideoRef} autoPlay playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></video>
+              <video ref={remoteVideoRef} autoPlay playsInline muted={isRemoteMuted} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></video>
             )}
             
             {/* Float PIP feed */}
             <div style={{ position: 'absolute', bottom: '15px', right: '15px', width: '130px', height: '100px', borderRadius: '8px', border: '2px solid var(--accent)', overflow: 'hidden', zIndex: 10, background: '#000' }}>
-              {localVideoSim ? (
+              {!isCameraOn ? (
+                <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#090d16', color: '#64748b', fontSize: '0.75rem' }}>
+                  Camera Off
+                </div>
+              ) : localVideoSim ? (
                 <canvas ref={localCanvasRef} width="160" height="120" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></canvas>
               ) : (
                 <video ref={localVideoRef} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></video>
               )}
             </div>
 
-            <div style={{ position: 'absolute', top: '15px', left: '15px', background: 'rgba(15,23,42,0.6)', padding: '6px 12px', borderRadius: '8px', fontSize: '0.85rem' }}>
+            <div style={{ position: 'absolute', top: '15px', left: '15px', background: 'rgba(15,23,42,0.6)', padding: '6px 12px', borderRadius: '8px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
               Speaking with: <strong>{matchedDoctor?.name}</strong>
+              {isRemoteMuted && <span style={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: 'bold' }}>🎙️✕ Muted</span>}
             </div>
           </div>
 
@@ -1255,7 +1524,7 @@ export default function App() {
         <div className="glass-panel" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
           <div>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block' }}>{t('doctor_label')}</span>
-            <strong style={{ fontSize: '1.1rem' }}>{prescription?.doctor_name || matchedDoctor?.name || "Dr. Steve (Demo)"}</strong>
+            <strong style={{ fontSize: '1.1rem' }}>{prescription?.doctor_name || matchedDoctor?.name || "Dr. Steve"}</strong>
           </div>
           <div>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block' }}>{t('doctor_id_label')}</span>
@@ -1376,40 +1645,70 @@ export default function App() {
     </div>
   );
 
+  const getPaymentStatusMessage = () => {
+    switch (paymentStatus) {
+      case 'PENDING':
+        return 'Waiting for payment...';
+      case 'PROCESSING':
+        return 'Payment processing...';
+      case 'VERIFYING':
+        return 'Verifying payment signature...';
+      case 'SUCCESS':
+        return 'Payment successful.';
+      case 'FAILED':
+        return 'Payment failed.';
+      case 'CANCELLED':
+        return 'Payment cancelled.';
+      case 'EXPIRED':
+        return 'Payment expired.';
+      default:
+        return 'Waiting for payment...';
+    }
+  };
+
   const renderPayment = () => (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
-      <h2 style={{ fontSize: '1.8rem', fontWeight: 700, alignSelf: 'flex-start' }}>{t('payment_title')}</h2>
+      <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2 style={{ fontSize: '1.8rem', fontWeight: 700 }}>Razorpay Payment Gateway</h2>
+        <span style={{ background: 'rgba(59, 130, 246, 0.2)', color: '#60a5fa', border: '1px solid rgba(59, 130, 246, 0.4)', borderRadius: '20px', padding: '4px 12px', fontSize: '0.8rem', fontWeight: 600 }}>
+          🛡️ TEST MODE ONLY
+        </span>
+      </div>
 
-      <div className="glass-panel flex-center" style={{ flexDirection: 'column', gap: '20px', width: '100%', maxWidth: '450px', padding: '30px' }}>
-        <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>{t('order_id_label')}: <strong>{orderId}</strong></span>
+      <div className="glass-panel flex-center" style={{ flexDirection: 'column', gap: '18px', width: '100%', maxWidth: '450px', padding: '28px' }}>
+        <div style={{ width: '100%', textAlign: 'left', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '10px' }}>
+          <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Medicine Prescribed:</span>
+          <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--primary)' }}>{productName}</div>
+          <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '4px' }}>Dispensing Slot: <strong style={{ color: '#fff' }}>{slotId}</strong></div>
+        </div>
+        <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', alignSelf: 'flex-start' }}>{t('order_id_label')}: <strong>{orderId}</strong></span>
         
-        <div style={{ textAlign: 'center' }}>
-          <span style={{ fontSize: '1rem', color: 'var(--text-secondary)' }}>{t('amount_label')}</span>
+        <div style={{ textAlign: 'center', margin: '10px 0' }}>
+          <span style={{ fontSize: '0.95rem', color: 'var(--text-secondary)' }}>{t('amount_label')}</span>
           <h1 style={{ fontSize: '3rem', color: 'var(--secondary)', fontWeight: 800 }}>₹{price}</h1>
         </div>
 
-        {!simulatedUPIActive ? (
-          <button className="touch-btn touch-btn-secondary" style={{ width: '100%' }} onClick={() => setSimulatedUPIActive(true)}>
-            📱 {t('simulate_upi_btn')}
-          </button>
-        ) : (
-          <div className="flex-center" style={{ flexDirection: 'column', gap: '15px' }}>
-            <div style={{ background: '#fff', padding: '15px', borderRadius: '12px', border: '4px solid var(--primary)' }}>
-              <svg width="150" height="150" viewBox="0 0 29 29" style={{ display: 'block' }}>
-                <path d="M0 0h9v9H0zm1 1v7h7V1zm2 2h3v3H3zm-5 6h9v9H0zm1 1v7h7V1zm2 2h3v3H3zm11-13h9v9h-9zm1 1v7h7V1zm2 2h3v3H3zm-3 8h2v2h-2zm2 2h2v2h-2zm-2 2h2v2h-2zm4-4h2v2h-2zm2 2h2v2h-2zm-2 2h2v2h-2zm4-8h2v2h-2zm0 4h2v2h-2zm0 4h2v2h-2zm2-6h2v2h-2zm0 4h2v2h-2zm0 4h2v2h-2z" fill="#0f172a"/>
-              </svg>
-            </div>
-            <span style={{ fontSize: '0.85rem', color: 'var(--primary)', fontWeight: 600 }}>Simulated UPI QR Active.</span>
+        <div style={{ textAlign: 'center', padding: '10px', borderRadius: '8px', background: 'rgba(255,255,255,0.05)', width: '100%' }}>
+          <span style={{ fontSize: '0.9rem', fontWeight: 600, color: paymentStatus === 'SUCCESS' ? 'var(--success)' : paymentStatus === 'FAILED' ? 'var(--danger)' : 'var(--primary)' }}>
+            Status: {getPaymentStatusMessage()}
+          </span>
+        </div>
+
+        {paymentStatus !== 'SUCCESS' && paymentStatus !== 'VERIFYING' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%' }}>
+            <button className="touch-btn touch-btn-primary glow-effect" style={{ width: '100%', padding: '16px', fontSize: '1.1rem' }} onClick={handlePayNow}>
+              💳 Proceed to Payment (Razorpay Test)
+            </button>
+            <button className="touch-btn touch-btn-secondary" style={{ width: '100%', padding: '10px', fontSize: '0.85rem', border: '1px dashed rgba(255,255,255,0.2)' }} onClick={handleSimulatedTestPayment}>
+              ⚡ Quick Test Mode Simulation
+            </button>
           </div>
         )}
       </div>
 
       <div style={{ display: 'flex', gap: '15px', width: '100%' }}>
-        <button className="touch-btn touch-btn-danger" style={{ flex: 1 }} onClick={handleReturnHome}>
+        <button className="touch-btn touch-btn-danger" style={{ flex: 1 }} onClick={handleCancelPayment}>
           ✕ {t('cancel_btn')}
-        </button>
-        <button className="touch-btn touch-btn-primary glow-effect" style={{ flex: 1.5 }} onClick={handleSimulatePaymentSuccess}>
-          ✓ Verify Payment & Dispense
         </button>
       </div>
     </div>
@@ -1417,49 +1716,78 @@ export default function App() {
 
   const renderDispensing = () => {
     const steps = [
-      t('step1'),
-      t('step2'),
-      t('step3'),
-      t('step4'),
-      t('step5'),
-      t('step6')
+      "Payment Verified",
+      "Preparing Medicine...",
+      "Dispensing Medicine...",
+      "Medicine Dispensed Successfully"
     ];
     
     return (
-      <div className="flex-center" style={{ flexDirection: 'column', height: '100%', gap: '30px', textAlign: 'center' }}>
+      <div className="flex-center" style={{ flexDirection: 'column', height: '100%', gap: '25px', textAlign: 'center' }}>
         <h2 style={{ fontSize: '2rem', fontWeight: 700 }}>{t('dispensing_title')}</h2>
         
-        <div className="dispenser-visualizer glow-effect" style={{ width: '100%', maxWidth: '500px' }}>
-          {dispenseStep < 6 ? (
-            <div className="coil-spinner"></div>
-          ) : (
-            <div style={{ fontSize: '4rem', color: 'var(--success)' }}>📦</div>
-          )}
-          <span style={{ position: 'absolute', bottom: '15px', right: '15px', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-            ⚙️ {t('hardware_status_sim')}
-          </span>
-        </div>
+        {dispenseError ? (
+          <div className="glass-panel" style={{ border: '1px solid var(--danger)', padding: '24px', maxWidth: '500px', width: '100%', background: 'rgba(239, 68, 68, 0.1)' }}>
+            <div style={{ fontSize: '3rem', marginBottom: '10px' }}>⚠️</div>
+            <h3 style={{ color: 'var(--danger)', fontSize: '1.3rem', fontWeight: 700, marginBottom: '8px' }}>Dispensing Failed</h3>
+            <p style={{ color: '#fff', fontSize: '0.95rem', marginBottom: '15px' }}>{dispenseError}</p>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '20px' }}>
+              Note: Your payment is verified. Order ID: <strong>{orderId}</strong>. Please contact machine administrator.
+            </p>
+            <button className="touch-btn touch-btn-secondary" style={{ padding: '12px 28px' }} onClick={handleReturnHome}>
+              Return to Home
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="dispenser-visualizer glow-effect" style={{ width: '100%', maxWidth: '500px' }}>
+              {dispenseStep < 4 ? (
+                <div className="coil-spinner"></div>
+              ) : (
+                <div style={{ fontSize: '4.5rem', color: 'var(--success)' }}>📦</div>
+              )}
+              <span style={{ position: 'absolute', bottom: '15px', right: '15px', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                ⚙️ {t('hardware_status_sim')}
+              </span>
+            </div>
 
-        <div style={{ width: '100%', maxWidth: '500px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {steps.map((text, idx) => {
-            const stepNum = idx + 1;
-            let statusClass = "text-muted";
-            let icon = "○";
-            if (dispenseStep > stepNum) {
-              statusClass = "text-success";
-              icon = "✓";
-            } else if (dispenseStep === stepNum) {
-              statusClass = "text-primary font-bold";
-              icon = "●";
-            }
-            return (
-              <div key={idx} style={{ display: 'flex', gap: '12px', alignItems: 'center', fontSize: '1.05rem', textAlign: 'left', opacity: dispenseStep >= stepNum ? 1 : 0.4 }}>
-                <span style={{ color: dispenseStep >= stepNum ? 'var(--primary)' : 'var(--text-muted)' }}>{icon}</span>
-                <span>{text}</span>
-              </div>
-            );
-          })}
-        </div>
+            <div style={{ width: '100%', maxWidth: '500px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {steps.map((text, idx) => {
+                const stepNum = idx + 1;
+                let isCompleted = dispenseStep > stepNum;
+                let isCurrent = dispenseStep === stepNum;
+                
+                return (
+                  <div key={idx} style={{ 
+                    display: 'flex', 
+                    gap: '14px', 
+                    alignItems: 'center', 
+                    fontSize: '1.1rem', 
+                    textAlign: 'left', 
+                    padding: '8px 14px',
+                    borderRadius: '8px',
+                    background: isCurrent ? 'rgba(99, 102, 241, 0.15)' : 'transparent',
+                    opacity: dispenseStep >= stepNum ? 1 : 0.35 
+                  }}>
+                    <span style={{ 
+                      color: isCompleted ? 'var(--success)' : (isCurrent ? 'var(--primary)' : 'var(--text-muted)'),
+                      fontWeight: 'bold',
+                      fontSize: '1.2rem'
+                    }}>
+                      {isCompleted ? '✓' : (isCurrent ? '●' : '○')}
+                    </span>
+                    <span style={{ 
+                      color: isCompleted ? 'var(--success)' : (isCurrent ? '#fff' : 'var(--text-muted)'),
+                      fontWeight: isCurrent ? 700 : 400
+                    }}>
+                      {text}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
       </div>
     );
   };
@@ -1500,7 +1828,7 @@ export default function App() {
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Doctor Username:</label>
-              <input type="text" value={docUsername} onChange={(e) => setDocUsername(e.target.value)} placeholder="e.g. steve" required
+              <input type="text" value={docUsername} onChange={(e) => setDocUsername(e.target.value)} placeholder="Username" required
                      style={{ background: 'rgba(15,23,42,0.8)', border: '1px solid var(--panel-border)', padding: '10px', color: '#fff', borderRadius: '8px' }}/>
             </div>
             
@@ -1513,7 +1841,7 @@ export default function App() {
             {docLoginError && <p style={{ color: 'var(--danger)', fontSize: '0.85rem' }}>{docLoginError}</p>}
             
             <button className="touch-btn touch-btn-primary" type="submit" style={{ background: 'var(--accent)' }}>Login</button>
-            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textAlign: 'center' }}>Demo accounts: steve / steve123  or  jane / jane123</span>
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textAlign: 'center' }}>Authorized personnel credentials required.</span>
           </form>
         </div>
       );
@@ -1541,22 +1869,32 @@ export default function App() {
             {/* Left: Video streams and Call actions */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div className="glass-panel" style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#090d16', borderRadius: '16px' }}>
-                {remoteVideoSim ? (
+                {!isRemoteCameraOn ? (
+                  <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#020617', color: '#64748b' }}>
+                    <span style={{ fontSize: '3rem', marginBottom: '10px' }}>📹✕</span>
+                    <span style={{ fontSize: '0.95rem', fontWeight: 600 }}>Patient's camera is off</span>
+                  </div>
+                ) : remoteVideoSim ? (
                   <canvas ref={remoteCanvasRef} width="640" height="480" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></canvas>
                 ) : (
-                  <video ref={remoteVideoRef} autoPlay playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></video>
+                  <video ref={remoteVideoRef} autoPlay playsInline muted={isRemoteMuted} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></video>
                 )}
 
                 <div style={{ position: 'absolute', bottom: '15px', right: '15px', width: '130px', height: '100px', borderRadius: '8px', border: '2px solid var(--accent)', overflow: 'hidden', zIndex: 10, background: '#000' }}>
-                  {localVideoSim ? (
+                  {!isCameraOn ? (
+                    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#090d16', color: '#64748b', fontSize: '0.75rem' }}>
+                      Camera Off
+                    </div>
+                  ) : localVideoSim ? (
                     <canvas ref={localCanvasRef} width="160" height="120" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></canvas>
                   ) : (
                     <video ref={localVideoRef} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}></video>
                   )}
                 </div>
 
-                <div style={{ position: 'absolute', top: '15px', left: '15px', background: 'rgba(15,23,42,0.6)', padding: '6px 12px', borderRadius: '8px', fontSize: '0.85rem' }}>
+                <div style={{ position: 'absolute', top: '15px', left: '15px', background: 'rgba(15,23,42,0.6)', padding: '6px 12px', borderRadius: '8px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   Patient: <strong>{activeConsultation.patient_id}</strong>
+                  {isRemoteMuted && <span style={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: 'bold' }}>🎙️✕ Muted</span>}
                 </div>
               </div>
 
@@ -1698,7 +2036,7 @@ export default function App() {
           </div>
 
           <div className="disclaimer-box" style={{ background: 'rgba(168,85,247,0.05)', borderColor: 'rgba(168,85,247,0.15)', color: 'var(--text-muted)' }}>
-            <strong>Demo Portal Mode</strong>. Practice ethical medicine guidelines. Only verified doctors can receive queues.
+            <strong>Doctor Portal Mode</strong>. Practice ethical medicine guidelines. Only verified doctors can receive queues.
           </div>
         </div>
 
@@ -1912,36 +2250,24 @@ export default function App() {
       {showDemoPanel && (
         <div className="demo-control-panel">
           <div className="demo-control-header">
-            <span>⚙️ Developer Control Panel</span>
+            <span>⚙️ System Calibration Panel</span>
             <button style={{ background: 'none', border: 'none', color: '#fff', fontSize: '1rem', cursor: 'pointer' }} onClick={() => setShowDemoPanel(false)}>✕</button>
           </div>
           
           <div className="demo-toggle-row">
-            <span>Person Detected:</span>
+            <span>Presence Detection Sensor:</span>
             <button className={`touch-btn ${personDetected ? 'touch-btn-primary' : 'touch-btn-secondary'}`} style={{ padding: '4px 8px', fontSize: '0.75rem' }}
                     onClick={() => handleToggleState('person_detected', personDetected)}>
-              {personDetected ? 'DETECTED' : 'STANDBY'}
+              {personDetected ? 'ACTIVE' : 'STANDBY'}
             </button>
           </div>
 
           <div className="demo-toggle-row">
-            <span>Doctor Status:</span>
+            <span>Telemedicine Gateway Status:</span>
             <button className={`touch-btn ${doctorOnline ? 'touch-btn-primary' : 'touch-btn-secondary'}`} style={{ padding: '4px 8px', fontSize: '0.75rem' }}
                     onClick={() => handleToggleState('doctor_online', doctorOnline)}>
               {doctorOnline ? 'ONLINE' : 'OFFLINE'}
             </button>
-          </div>
-
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '8px', marginTop: '8px' }}>
-            <p><strong>Demo Telemedicine Workflow Steps:</strong></p>
-            <ol style={{ paddingLeft: '15px', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-              <li>Visit the <strong>Doctor Portal</strong> `/doctor` in a separate tab/window.</li>
-              <li>Log in with <code>steve</code> / <code>steve123</code>. Ensure status is toggled <strong>Online</strong>.</li>
-              <li>On the <strong>Machine UI</strong> `/` tab, describe symptoms and click <strong>Request Doctor Consultation</strong>.</li>
-              <li>Matchmaking connects you to Dr. Steve. Accept incoming request on the doctor's tab.</li>
-              <li>Join consultation, test real-time video/audio, notes scratchpad, and submit structured prescription.</li>
-              <li>Review clinical prescription explanation, accept, verify simulated payment, and dispense medicine!</li>
-            </ol>
           </div>
         </div>
       )}

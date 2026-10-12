@@ -17,7 +17,7 @@ class SimulationHardwareController(BaseHardwareController):
             "connection_type": "Simulated Loopback",
             "motors": "OK",
             "sensors": "OK",
-            "mode": "Simulation (Demo)"
+            "mode": "Hardware Simulation"
         }
         
     def check_slot(self, slot_id: str) -> bool:

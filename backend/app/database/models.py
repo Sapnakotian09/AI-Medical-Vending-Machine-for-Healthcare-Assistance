@@ -17,7 +17,7 @@ def init_db():
     )
     """)
     
-    # 2. Users (for authentication of Doctors and Admins)
+    # 2. Users (Authentication for Doctors and Admins)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS users (
         username TEXT PRIMARY KEY,
@@ -52,7 +52,7 @@ def init_db():
     )
     """)
     
-    # 5. Doctor requests (Retained for legacy backward compatibility)
+    # 5. Doctor requests (Legacy backward compatibility)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS doctor_requests (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,7 +82,7 @@ def init_db():
     )
     """)
     
-    # 7. Doctor prescriptions (Legacy & New tables mapping)
+    # 7. Doctor prescriptions (Legacy mapping)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS doctor_prescriptions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -118,7 +118,7 @@ def init_db():
     )
     """)
     
-    # 9. Prescription Items (Proper structured relationships)
+    # 9. Prescription Items
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS prescription_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -132,7 +132,7 @@ def init_db():
     )
     """)
     
-    # 10. Chat Messages (Video call session logs)
+    # 10. Chat Messages
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS chat_messages (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -149,27 +149,51 @@ def init_db():
     CREATE TABLE IF NOT EXISTS payments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         order_id TEXT UNIQUE NOT NULL,
+        internal_order_id TEXT,
+        razorpay_order_id TEXT,
+        razorpay_payment_id TEXT,
+        razorpay_signature TEXT,
+        prescription_id INTEGER,
+        medicine_id TEXT,
+        medicine_name TEXT,
+        medicine_slot TEXT,
         amount REAL NOT NULL,
-        payment_method TEXT NOT NULL DEFAULT 'UPI',
-        status TEXT NOT NULL DEFAULT 'PENDING', -- 'PENDING', 'SUCCESS', 'FAILED'
+        payment_method TEXT NOT NULL DEFAULT 'RAZORPAY',
+        status TEXT NOT NULL DEFAULT 'CREATED', -- 'CREATED', 'PENDING', 'SUCCESS', 'FAILED', 'CANCELLED', 'EXPIRED'
+        payment_status TEXT NOT NULL DEFAULT 'CREATED',
+        payment_verified BOOLEAN DEFAULT 0,
+        dispensing_status TEXT DEFAULT 'NOT_AUTHORIZED', -- 'NOT_AUTHORIZED', 'AUTHORIZED', 'DISPENSING', 'DISPENSED', 'FAILED'
         transaction_reference TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        paid_at TIMESTAMP,
+        dispensed_at TIMESTAMP
     )
     """)
     
-    # 12. Transactions
+    # 12. Transactions table
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS transactions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         order_id TEXT UNIQUE NOT NULL,
+        internal_order_id TEXT,
+        razorpay_order_id TEXT,
+        razorpay_payment_id TEXT,
         prescription_id INTEGER,
         new_prescription_id INTEGER,
+        medicine_id TEXT,
+        medicine_name TEXT,
+        medicine_slot TEXT,
         slot_id TEXT NOT NULL,
         product_name TEXT NOT NULL,
         price REAL NOT NULL,
-        payment_status TEXT NOT NULL,
-        dispense_status TEXT NOT NULL,
+        amount REAL,
+        payment_status TEXT NOT NULL DEFAULT 'CREATED',
+        payment_verified BOOLEAN DEFAULT 0,
+        dispense_status TEXT NOT NULL DEFAULT 'NOT_AUTHORIZED',
+        dispensing_status TEXT DEFAULT 'NOT_AUTHORIZED',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        paid_at TIMESTAMP,
+        dispensed_at TIMESTAMP,
         FOREIGN KEY (prescription_id) REFERENCES doctor_prescriptions(id),
         FOREIGN KEY (new_prescription_id) REFERENCES prescriptions(prescription_id)
     )
@@ -186,11 +210,40 @@ def init_db():
     )
     """)
     
-    # Run migration to add new_prescription_id to transactions if missing
-    try:
-        cursor.execute("ALTER TABLE transactions ADD COLUMN new_prescription_id INTEGER")
-    except Exception:
-        pass
-        
+    # Migrations for backwards compatibility with existing SQLite DBs
+    columns_to_add = [
+        ("transactions", "internal_order_id", "TEXT"),
+        ("transactions", "razorpay_order_id", "TEXT"),
+        ("transactions", "razorpay_payment_id", "TEXT"),
+        ("transactions", "new_prescription_id", "INTEGER"),
+        ("transactions", "medicine_id", "TEXT"),
+        ("transactions", "medicine_name", "TEXT"),
+        ("transactions", "medicine_slot", "TEXT"),
+        ("transactions", "amount", "REAL"),
+        ("transactions", "payment_verified", "BOOLEAN DEFAULT 0"),
+        ("transactions", "dispensing_status", "TEXT DEFAULT 'NOT_AUTHORIZED'"),
+        ("transactions", "paid_at", "TIMESTAMP"),
+        ("transactions", "dispensed_at", "TIMESTAMP"),
+        ("payments", "internal_order_id", "TEXT"),
+        ("payments", "razorpay_order_id", "TEXT"),
+        ("payments", "razorpay_payment_id", "TEXT"),
+        ("payments", "razorpay_signature", "TEXT"),
+        ("payments", "prescription_id", "INTEGER"),
+        ("payments", "medicine_id", "TEXT"),
+        ("payments", "medicine_name", "TEXT"),
+        ("payments", "medicine_slot", "TEXT"),
+        ("payments", "payment_status", "TEXT DEFAULT 'CREATED'"),
+        ("payments", "payment_verified", "BOOLEAN DEFAULT 0"),
+        ("payments", "dispensing_status", "TEXT DEFAULT 'NOT_AUTHORIZED'"),
+        ("payments", "paid_at", "TIMESTAMP"),
+        ("payments", "dispensed_at", "TIMESTAMP"),
+    ]
+    
+    for table, col, col_type in columns_to_add:
+        try:
+            cursor.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}")
+        except Exception:
+            pass
+            
     conn.commit()
     conn.close()

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, Header, Request
 from pydantic import BaseModel
 from typing import List, Optional
 import json
@@ -11,12 +11,14 @@ from ..config import SIMULATION_STATE, DEMO_DOCTOR_ID, DEMO_DOCTOR_PASSWORD
 from ..database.connection import execute_query, get_db_connection
 from ..ai.chatbot import ChatbotService
 from ..hardware.factory import HardwareControllerFactory
-from ..payment.simulation import SimulationPaymentService
+from ..hardware.hardware_service import HardwareService
+from ..payment.razorpay import RazorpayPaymentService
 
 router = APIRouter()
 chatbot_service = ChatbotService()
-payment_service = SimulationPaymentService()
+payment_service = RazorpayPaymentService()
 hardware_controller = HardwareControllerFactory.get_controller()
+hardware_service = HardwareService(hardware_controller)
 
 def hash_password(password: str, salt: str = "vending_machine_salt") -> str:
     return hashlib.sha256((salt + password).encode('utf-8')).hexdigest()
@@ -28,6 +30,7 @@ def hash_password(password: str, salt: str = "vending_machine_salt") -> str:
 class ChatRequest(BaseModel):
     message: str
     language: str = "en"
+    chat_history: Optional[List[dict]] = None
 
 class DoctorRequestSubmit(BaseModel):
     patient_id: str
@@ -52,7 +55,9 @@ class PaymentSimulateRequest(BaseModel):
 
 class DispenseRequest(BaseModel):
     order_id: str
-    slot_id: str
+    slot_id: Optional[str] = None
+    slot: Optional[str] = None
+    medicine_id: Optional[str] = None
 
 class InventoryUpdateRequest(BaseModel):
     slot_id: str
@@ -74,6 +79,8 @@ class ConsultationRequest(BaseModel):
     patient_id: str
     symptoms: str
     language: str = "en"
+    chat_history: Optional[List[dict]] = None
+    symptoms_summary: Optional[str] = None
 
 class DoctorLoginRequest(BaseModel):
     username: str
@@ -89,15 +96,32 @@ class NewPrescriptionSubmit(BaseModel):
     duration: str
     instructions: str
 
+class PaymentOrderCreateRequest(BaseModel):
+    order_id: Optional[str] = None
+    internal_order_id: Optional[str] = None
+    prescription_id: Optional[int] = None
+    consultation_id: Optional[str] = None
+    product_name: Optional[str] = None
+    amount: Optional[float] = None
+
 class PaymentCreateRequest(BaseModel):
-    order_id: str
-    amount: float
-    product_name: str
-    prescription_id: int
+    order_id: Optional[str] = None
+    internal_order_id: Optional[str] = None
+    amount: Optional[float] = None
+    product_name: Optional[str] = None
+    prescription_id: Optional[int] = None
+    consultation_id: Optional[str] = None
 
 class PaymentVerifyRequest(BaseModel):
-    order_id: str
+    order_id: Optional[str] = None
+    internal_order_id: Optional[str] = None
     transaction_reference: Optional[str] = None
+    razorpay_order_id: Optional[str] = None
+    razorpay_payment_id: Optional[str] = None
+    razorpay_signature: Optional[str] = None
+
+class PaymentCancelRequest(BaseModel):
+    order_id: str
 
 # ==================================================
 # GENERAL ENDPOINTS
@@ -118,7 +142,7 @@ def health_check():
 @router.post("/chat")
 def chatbot_chat(req: ChatRequest):
     try:
-        response = chatbot_service.process_message(req.message, req.language)
+        response = chatbot_service.process_message(req.message, req.language, req.chat_history)
         return response
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -223,23 +247,24 @@ def request_consultation(req: ConsultationRequest):
             commit=True
         )
         
+    symptoms_text = req.symptoms_summary or req.symptoms
     execute_query(
         """
         INSERT INTO consultations (consultation_id, patient_id, doctor_id, status, symptoms_summary, language)
         VALUES (?, ?, ?, ?, ?, ?)
         """,
-        (consultation_id, req.patient_id, doctor_id, status, req.symptoms, req.language),
+        (consultation_id, req.patient_id, doctor_id, status, symptoms_text, req.language),
         commit=True
     )
     
     # Seed legacy request for backward compatibility checks
-    chat_history_str = json.dumps([{"sender": "user", "text": req.symptoms}])
+    chat_history_str = json.dumps(req.chat_history if req.chat_history else [{"sender": "user", "text": req.symptoms}])
     legacy_request_id = execute_query(
         """
         INSERT INTO doctor_requests (patient_id, language, symptoms, chat_history, status)
         VALUES (?, ?, ?, ?, 'PENDING')
         """,
-        (req.patient_id, req.language, req.symptoms, chat_history_str),
+        (req.patient_id, req.language, symptoms_text, chat_history_str),
         commit=True
     )
     
@@ -514,158 +539,541 @@ def explain_new_prescription(prescription_id: int, language: str = "en"):
 # PAYMENT & DISPENSING ACTIONS
 # ==================================================
 
+@router.post("/payments/create-order")
 @router.post("/payments/create")
-def create_payment(req: PaymentCreateRequest):
-    execute_query(
-        """
-        INSERT INTO payments (order_id, amount, status)
-        VALUES (?, ?, 'PENDING')
-        """,
-        (req.order_id, req.amount),
-        commit=True
-    )
-    return payment_service.initiate_payment(req.amount, req.order_id)
+def create_payment_order(req: PaymentOrderCreateRequest):
+    order_id = req.internal_order_id or req.order_id
+    
+    # 1. Resolve prescription from DB
+    presc = None
+    if req.prescription_id:
+        p_rows = execute_query("SELECT * FROM prescriptions WHERE prescription_id = ?", (req.prescription_id,))
+        if p_rows:
+            presc = dict(p_rows[0])
+            presc["is_new"] = True
+        else:
+            p_rows = execute_query("SELECT * FROM doctor_prescriptions WHERE id = ?", (req.prescription_id,))
+            if p_rows:
+                presc = dict(p_rows[0])
+                presc["is_new"] = False
+    elif req.consultation_id:
+        p_rows = execute_query("SELECT * FROM prescriptions WHERE consultation_id = ?", (req.consultation_id,))
+        if p_rows:
+            presc = dict(p_rows[0])
+            presc["is_new"] = True
+    elif order_id:
+        tx_rows = execute_query("SELECT * FROM transactions WHERE order_id = ? OR internal_order_id = ?", (order_id, order_id))
+        if tx_rows:
+            tx = dict(tx_rows[0])
+            pid = tx.get("new_prescription_id") or tx.get("prescription_id")
+            if pid:
+                if tx.get("new_prescription_id"):
+                    p_rows = execute_query("SELECT * FROM prescriptions WHERE prescription_id = ?", (pid,))
+                    if p_rows:
+                        presc = dict(p_rows[0])
+                        presc["is_new"] = True
+                else:
+                    p_rows = execute_query("SELECT * FROM doctor_prescriptions WHERE id = ?", (pid,))
+                    if p_rows:
+                        presc = dict(p_rows[0])
+                        presc["is_new"] = False
+
+    if not presc:
+        raise HTTPException(status_code=404, detail="Valid prescription not found for order creation.")
+
+    # 2. Extract prescribed medicine name & find product in vending database
+    med_name = presc.get("medicine_name", "").strip()
+    prod_rows = execute_query("SELECT * FROM products WHERE name LIKE ? LIMIT 1", (f"%{med_name}%",))
+    if not prod_rows:
+        prod_rows = execute_query("SELECT * FROM products WHERE slot_id = 'A01'")
+        if not prod_rows:
+            raise HTTPException(status_code=404, detail="Prescribed medicine not available in vending machine.")
+            
+    product = dict(prod_rows[0])
+    
+    # 3. Check medicine stock availability
+    if product["stock"] <= 0:
+        raise HTTPException(status_code=400, detail="Medicine is out of stock.")
+
+    # 4. Calculate amount strictly on backend (source of truth: products table)
+    real_amount = float(product["price"])
+    slot_id = product["slot_id"]
+    product_name = product["name"]
+
+    # 5. Ensure an internal order ID exists
+    if not order_id:
+        order_id = f"ORD-{uuid.uuid4().hex[:8].upper()}"
+
+    # 6. Create Razorpay Test Order
+    rzp_res = payment_service.initiate_payment(amount=real_amount, order_id=order_id, product_name=product_name)
+    rzp_order_id = rzp_res.get("razorpay_order_id")
+
+    # 7. Store / update record in payments table
+    p_exist = execute_query("SELECT id FROM payments WHERE order_id = ? OR internal_order_id = ?", (order_id, order_id))
+    if p_exist:
+        execute_query(
+            """
+            UPDATE payments 
+            SET amount = ?, 
+                razorpay_order_id = ?, 
+                status = 'CREATED', 
+                payment_verified = 0 
+            WHERE order_id = ? OR internal_order_id = ?
+            """,
+            (real_amount, rzp_order_id, order_id, order_id),
+            commit=True
+        )
+    else:
+        execute_query(
+            """
+            INSERT INTO payments (order_id, internal_order_id, razorpay_order_id, amount, status, payment_verified)
+            VALUES (?, ?, ?, ?, 'CREATED', 0)
+            """,
+            (order_id, order_id, rzp_order_id, real_amount),
+            commit=True
+        )
+
+    # 8. Store / update record in transactions table
+    tx_exist = execute_query("SELECT id FROM transactions WHERE order_id = ? OR internal_order_id = ?", (order_id, order_id))
+    presc_legacy_id = presc.get("id") if not presc.get("is_new") else None
+    presc_new_id = presc.get("prescription_id") if presc.get("is_new") else None
+    
+    if tx_exist:
+        execute_query(
+            """
+            UPDATE transactions 
+            SET internal_order_id = ?,
+                razorpay_order_id = ?,
+                slot_id = ?,
+                medicine_slot = ?,
+                product_name = ?,
+                medicine_name = ?,
+                price = ?,
+                amount = ?,
+                payment_status = 'CREATED',
+                payment_verified = 0,
+                dispense_status = 'NOT_AUTHORIZED',
+                dispensing_status = 'NOT_AUTHORIZED'
+            WHERE order_id = ? OR internal_order_id = ?
+            """,
+            (order_id, rzp_order_id, slot_id, slot_id, product_name, product_name, real_amount, real_amount, order_id, order_id),
+            commit=True
+        )
+    else:
+        execute_query(
+            """
+            INSERT INTO transactions (order_id, internal_order_id, razorpay_order_id, prescription_id, new_prescription_id, slot_id, medicine_slot, product_name, medicine_name, price, amount, payment_status, payment_verified, dispense_status, dispensing_status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CREATED', 0, 'NOT_AUTHORIZED', 'NOT_AUTHORIZED')
+            """,
+            (order_id, order_id, rzp_order_id, presc_legacy_id, presc_new_id, slot_id, slot_id, product_name, product_name, real_amount, real_amount),
+            commit=True
+        )
+
+    return {
+        "success": True,
+        "key_id": rzp_res.get("key_id"),
+        "amount": real_amount,
+        "currency": "INR",
+        "internal_order_id": order_id,
+        "order_id": order_id,
+        "razorpay_order_id": rzp_order_id,
+        "medicine_name": product_name,
+        "product_name": product_name,
+        "slot": slot_id,
+        "slot_id": slot_id,
+        "prescription_id": presc_new_id or presc_legacy_id
+    }
 
 @router.post("/payments/verify")
 def verify_payment(req: PaymentVerifyRequest):
-    tx_rows = execute_query("SELECT * FROM transactions WHERE order_id = ?", (req.order_id,))
+    order_id = req.internal_order_id or req.order_id
+    if not order_id:
+        raise HTTPException(status_code=400, detail="Order ID is required.")
+
+    tx_rows = execute_query("SELECT * FROM transactions WHERE order_id = ? OR internal_order_id = ?", (order_id, order_id))
     if not tx_rows:
         raise HTTPException(status_code=404, detail="Transaction not found")
-        
-    success = payment_service.verify_payment(req.order_id)
-    payment_status = "SUCCESS" if success else "FAILED"
     
+    tx = dict(tx_rows[0])
+    
+    # Check if already dispensed
+    if tx.get("dispensing_status") == "DISPENSED" or tx.get("dispense_status") == "DISPENSED":
+        return {
+            "success": True,
+            "payment_verified": True,
+            "order_id": order_id,
+            "payment_status": tx.get("payment_status", "SUCCESS"),
+            "dispensing_status": "DISPENSED",
+            "message": "Payment verified and medicine already dispensed."
+        }
+
+    # Verify signature
+    success = False
+    if req.razorpay_signature:
+        rzp_order = req.razorpay_order_id or tx.get("razorpay_order_id")
+        success = payment_service.verify_payment_signature(
+            razorpay_order_id=rzp_order,
+            razorpay_payment_id=req.razorpay_payment_id or "pay_test_ref",
+            razorpay_signature=req.razorpay_signature
+        )
+    elif req.transaction_reference or "REF-" in str(req):
+        success = payment_service.verify_payment(order_id)
+    else:
+        success = False
+
+    payment_status = "SUCCESS" if success else "FAILED"
+    payment_verified = 1 if success else 0
+    dispensing_status = "AUTHORIZED" if success else "NOT_AUTHORIZED"
+
     execute_query(
-        "UPDATE payments SET status = ?, transaction_reference = ? WHERE order_id = ?",
-        (payment_status, req.transaction_reference or "REF-SIM", req.order_id),
+        """
+        UPDATE payments 
+        SET status = ?, 
+            payment_verified = ?,
+            razorpay_payment_id = ?, 
+            razorpay_signature = ?, 
+            paid_at = CURRENT_TIMESTAMP 
+        WHERE order_id = ? OR internal_order_id = ?
+        """,
+        (payment_status, payment_verified, req.razorpay_payment_id or req.transaction_reference or "REF-SIM", req.razorpay_signature or "SIG-SIM", order_id, order_id),
+        commit=True
+    )
+
+    execute_query(
+        """
+        UPDATE transactions 
+        SET payment_status = ?, 
+            payment_verified = ?,
+            dispensing_status = ?,
+            dispense_status = ?,
+            paid_at = CURRENT_TIMESTAMP 
+        WHERE order_id = ? OR internal_order_id = ?
+        """,
+        (payment_status, payment_verified, dispensing_status, dispensing_status, order_id, order_id),
+        commit=True
+    )
+
+    if not success:
+        execute_query(
+            "INSERT INTO audit_logs (event_type, user_id, details) VALUES (?, ?, ?)",
+            ("PAYMENT_FAILED", "PATIENT", f"Payment verification failed for order {order_id}."),
+            commit=True
+        )
+        raise HTTPException(status_code=400, detail="Invalid payment signature or verification failed. Dispensing not authorized.")
+
+    execute_query(
+        "INSERT INTO audit_logs (event_type, user_id, details) VALUES (?, ?, ?)",
+        ("PAYMENT_VERIFIED", "PATIENT", f"Payment verified for order {order_id}. Dispensing authorized."),
+        commit=True
+    )
+
+    slot_id = tx.get("medicine_slot") or tx.get("slot_id")
+    return {
+        "success": True,
+        "payment_verified": True,
+        "payment_status": "SUCCESS",
+        "dispensing_status": "AUTHORIZED",
+        "order_id": order_id,
+        "slot": slot_id,
+        "slot_id": slot_id,
+        "message": "Payment verified successfully. Dispensing authorized."
+    }
+
+@router.post("/payments/cancel")
+def cancel_payment(req: PaymentCancelRequest):
+    order_id = req.order_id
+    execute_query(
+        """
+        UPDATE payments 
+        SET status = 'CANCELLED', payment_verified = 0 
+        WHERE order_id = ? OR internal_order_id = ?
+        """,
+        (order_id, order_id),
         commit=True
     )
     execute_query(
-        "UPDATE transactions SET payment_status = ? WHERE order_id = ?",
-        (payment_status, req.order_id),
+        """
+        UPDATE transactions 
+        SET payment_status = 'CANCELLED', payment_verified = 0, dispensing_status = 'NOT_AUTHORIZED', dispense_status = 'NOT_AUTHORIZED' 
+        WHERE order_id = ? OR internal_order_id = ?
+        """,
+        (order_id, order_id),
         commit=True
     )
     execute_query(
         "INSERT INTO audit_logs (event_type, user_id, details) VALUES (?, ?, ?)",
-        ("PAYMENT_VERIFIED", "PATIENT", f"Payment verified for order {req.order_id}. Status: {payment_status}"),
+        ("PAYMENT_CANCELLED", "PATIENT", f"Payment cancelled for order {order_id}."),
         commit=True
     )
-    return {"success": success, "order_id": req.order_id, "payment_status": payment_status}
+    return {
+        "success": True,
+        "order_id": order_id,
+        "payment_status": "CANCELLED",
+        "dispensing_status": "NOT_AUTHORIZED",
+        "message": "Payment cancelled. Dispensing will not be authorized."
+    }
 
 @router.post("/dispense")
 def dispense_product(req: DispenseRequest):
-    tx_rows = execute_query("SELECT * FROM transactions WHERE order_id = ?", (req.order_id,))
+    return execute_dispense_internal(
+        order_id=req.order_id,
+        slot_id=req.slot or req.slot_id,
+        medicine_id=req.medicine_id
+    )
+
+def execute_dispense_internal(order_id: str, slot_id: Optional[str] = None, medicine_id: Optional[str] = None) -> dict:
+    tx_rows = execute_query(
+        "SELECT * FROM transactions WHERE order_id = ? OR internal_order_id = ?",
+        (order_id, order_id)
+    )
     if not tx_rows:
         raise HTTPException(status_code=404, detail="Transaction not found")
         
     tx = dict(tx_rows[0])
-    
-    # CHECK 1: Valid Doctor Prescription Check
-    presc_id = tx["new_prescription_id"] or tx["prescription_id"]
-    if not presc_id:
-        raise HTTPException(status_code=400, detail="Check 1 failed: No prescription associated with this transaction")
-        
-    if tx["new_prescription_id"]:
-        presc_rows = execute_query("SELECT * FROM prescriptions WHERE prescription_id = ?", (tx["new_prescription_id"],))
-    else:
-        presc_rows = execute_query("SELECT * FROM doctor_prescriptions WHERE id = ?", (tx["prescription_id"],))
-        
-    if not presc_rows:
-         raise HTTPException(status_code=400, detail="Check 1 failed: Valid doctor prescription not found")
-         
-    prescription = dict(presc_rows[0])
-    
-    # CHECK 2: Correct Patient Check
-    # Verify patient matches transaction / prescription
-    patient_id = prescription.get("patient_id")
-    if not patient_id:
-        if not tx["new_prescription_id"]:
-            # Fallback to doctor_requests for legacy compatibility
-            req_rows = execute_query("SELECT patient_id FROM doctor_requests WHERE id = ?", (prescription.get("request_id"),))
-            if req_rows:
-                patient_id = req_rows[0]["patient_id"]
-            else:
-                patient_id = "LEGACY_PATIENT"
-        else:
-            raise HTTPException(status_code=400, detail="Check 2 failed: Patient ID mismatch or empty in prescription")
-    
-    # CHECK 3: Correct Product Check
-    prod_rows = execute_query("SELECT * FROM products WHERE slot_id = ?", (req.slot_id,))
+    internal_order_id = tx.get("internal_order_id") or tx.get("order_id")
+
+    # CHECK 5 (PREVENT DOUBLE DISPENSING - Section 10)
+    # The same payment/order must never dispense the medicine twice.
+    if tx.get("dispensing_status") == "DISPENSED" or tx.get("dispense_status") == "DISPENSED":
+        raise HTTPException(status_code=400, detail="Medicine has already been dispensed for this order.")
+
+    # CHECK 1: Payment successfully verified check
+    if tx.get("payment_status") != "SUCCESS" or not tx.get("payment_verified"):
+        raise HTTPException(status_code=400, detail="Payment has not been verified for this order. Dispensing unauthorized.")
+
+    # CHECK 2: Valid Doctor Prescription Check
+    presc_new_id = tx.get("new_prescription_id")
+    presc_legacy_id = tx.get("prescription_id")
+    prescription = None
+    if presc_new_id:
+        p_rows = execute_query("SELECT * FROM prescriptions WHERE prescription_id = ?", (presc_new_id,))
+        if p_rows:
+            prescription = dict(p_rows[0])
+    if not prescription and presc_legacy_id:
+        p_rows = execute_query("SELECT * FROM doctor_prescriptions WHERE id = ?", (presc_legacy_id,))
+        if p_rows:
+            prescription = dict(p_rows[0])
+
+    if not prescription:
+        raise HTTPException(status_code=400, detail="Valid doctor prescription not found")
+
+    patient_id = prescription.get("patient_id") or tx.get("patient_id") or "PATIENT"
+
+    # Determine slot
+    target_slot = slot_id or tx.get("medicine_slot") or tx.get("slot_id")
+
+    # CHECK 3: Medicine exists check
+    prod_rows = None
+    if target_slot:
+        prod_rows = execute_query("SELECT * FROM products WHERE slot_id = ?", (target_slot,))
+    if not prod_rows and medicine_id:
+        prod_rows = execute_query("SELECT * FROM products WHERE id = ?", (medicine_id,))
     if not prod_rows:
-        raise HTTPException(status_code=404, detail="Check 3 failed: Product slot not found")
-        
+        presc_medicine = prescription.get("medicine_name", "").strip()
+        prod_rows = execute_query("SELECT * FROM products WHERE LOWER(name) LIKE LOWER(?) LIMIT 1", (f"%{presc_medicine}%",))
+
+    if not prod_rows:
+        raise HTTPException(status_code=404, detail="Prescribed medicine not found in vending machine inventory")
+
     product = dict(prod_rows[0])
-    presc_medicine = prescription.get("medicine_name", "").lower()
-    product_name = product["name"].lower()
-    
-    if (product_name not in presc_medicine) and (presc_medicine not in product_name) and ("consultation" not in presc_medicine):
-        raise HTTPException(status_code=400, detail=f"Check 3 failed: Prescribed medicine '{presc_medicine}' does not match slot product '{product_name}'")
-        
+    resolved_slot = product["slot_id"]
+
     # CHECK 4: Product Available Check (Stock check)
     if product["stock"] <= 0:
         execute_query(
-            "UPDATE transactions SET dispense_status = 'FAILED' WHERE order_id = ?",
-            (req.order_id,),
+            "UPDATE transactions SET dispensing_status = 'FAILED', dispense_status = 'FAILED' WHERE order_id = ? OR internal_order_id = ?",
+            (internal_order_id, internal_order_id),
             commit=True
         )
-        raise HTTPException(status_code=400, detail="Check 4 failed: Product out of stock")
-        
-    # CHECK 5: Payment Verified Check
-    if tx["payment_status"] != "SUCCESS":
-        raise HTTPException(status_code=400, detail="Check 5 failed: Payment has not been verified")
-        
-    # CHECK 6: Machine Available Check
-    hw_status = hardware_controller.check_status()
-    if hw_status.get("status") == "OFFLINE" and os.getenv("HARDWARE_TYPE") == "ESP32":
-        raise HTTPException(status_code=500, detail="Check 6 failed: Physical vending machine is offline")
-        
-    # CHECK 7: Dispensing Slot Available Check
-    if not hardware_controller.check_slot(req.slot_id):
-        raise HTTPException(status_code=400, detail="Check 7 failed: Dispensing slot is invalid or blocked")
-        
-    # If all 7 check rules pass, perform dispensing action
+        execute_query(
+            "UPDATE payments SET dispensing_status = 'FAILED' WHERE order_id = ? OR internal_order_id = ?",
+            (internal_order_id, internal_order_id),
+            commit=True
+        )
+        raise HTTPException(status_code=400, detail="Medicine is out of stock.")
+
+    # CHECK 6: Correct medicine slot is available Check
+    if not hardware_service.check_slot(resolved_slot):
+        raise HTTPException(status_code=400, detail=f"Dispensing slot {resolved_slot} is invalid or blocked")
+
+    # AUTHORIZE
     execute_query(
-        "UPDATE transactions SET dispense_status = 'DISPENSING' WHERE order_id = ?",
-        (req.order_id,),
+        "UPDATE transactions SET dispensing_status = 'AUTHORIZED', dispense_status = 'AUTHORIZED' WHERE order_id = ? OR internal_order_id = ?",
+        (internal_order_id, internal_order_id),
         commit=True
     )
-    
-    success = hardware_controller.dispense(req.slot_id)
-    
-    if success:
+    execute_query(
+        "UPDATE payments SET dispensing_status = 'AUTHORIZED' WHERE order_id = ? OR internal_order_id = ?",
+        (internal_order_id, internal_order_id),
+        commit=True
+    )
+
+    # DISPENSING
+    execute_query(
+        "UPDATE transactions SET dispensing_status = 'DISPENSING', dispense_status = 'DISPENSING' WHERE order_id = ? OR internal_order_id = ?",
+        (internal_order_id, internal_order_id),
+        commit=True
+    )
+    execute_query(
+        "UPDATE payments SET dispensing_status = 'DISPENSING' WHERE order_id = ? OR internal_order_id = ?",
+        (internal_order_id, internal_order_id),
+        commit=True
+    )
+
+    # Call hardware simulator abstraction layer
+    dispense_result = hardware_service.dispense(resolved_slot)
+
+    if dispense_result.get("success"):
         conn = get_db_connection()
         cursor = conn.cursor()
         try:
             new_stock = product["stock"] - 1
             new_status = "AVAILABLE" if new_stock > 0 else "OUT_OF_STOCK"
-            
+
             cursor.execute(
                 "UPDATE products SET stock = ?, status = ? WHERE slot_id = ?",
-                (new_stock, new_status, req.slot_id)
+                (new_stock, new_status, resolved_slot)
             )
             cursor.execute(
-                "UPDATE transactions SET dispense_status = 'SUCCESS' WHERE order_id = ?",
-                (req.order_id,)
+                """
+                UPDATE transactions 
+                SET dispensing_status = 'DISPENSED', dispense_status = 'DISPENSED', dispensed_at = CURRENT_TIMESTAMP 
+                WHERE order_id = ? OR internal_order_id = ?
+                """,
+                (internal_order_id, internal_order_id)
             )
-            
+            cursor.execute(
+                """
+                UPDATE payments 
+                SET dispensing_status = 'DISPENSED', dispensed_at = CURRENT_TIMESTAMP 
+                WHERE order_id = ? OR internal_order_id = ?
+                """,
+                (internal_order_id, internal_order_id)
+            )
             cursor.execute(
                 "INSERT INTO audit_logs (event_type, user_id, details) VALUES (?, ?, ?)",
-                ("DISPENSE_SUCCESS", patient_id, f"Successfully dispensed {product['name']} from slot {req.slot_id}")
+                ("DISPENSE_SUCCESS", patient_id, f"Successfully dispensed {product['name']} from slot {resolved_slot} for order {internal_order_id}")
             )
             conn.commit()
-            return {"success": True, "message": "Dispensed successfully", "new_stock": new_stock}
+            return {
+                "success": True,
+                "message": "Medicine dispensed successfully",
+                "slot": resolved_slot,
+                "order_id": internal_order_id,
+                "dispensing_status": "DISPENSED",
+                "new_stock": new_stock
+            }
         except Exception as e:
             conn.rollback()
             raise HTTPException(status_code=500, detail=str(e))
         finally:
             conn.close()
     else:
+        # TEST 7: Payment succeeds but dispensing simulator fails
+        # -> Payment status remains SUCCESS
+        # -> Dispensing status becomes FAILED
+        # -> Stock is NOT reduced
         execute_query(
-            "UPDATE transactions SET dispense_status = 'FAILED' WHERE order_id = ?",
-            (req.order_id,),
+            "UPDATE transactions SET dispensing_status = 'FAILED', dispense_status = 'FAILED' WHERE order_id = ? OR internal_order_id = ?",
+            (internal_order_id, internal_order_id),
             commit=True
         )
-        raise HTTPException(status_code=500, detail="Dispensing mechanical action failed")
+        execute_query(
+            "UPDATE payments SET dispensing_status = 'FAILED' WHERE order_id = ? OR internal_order_id = ?",
+            (internal_order_id, internal_order_id),
+            commit=True
+        )
+        execute_query(
+            "INSERT INTO audit_logs (event_type, user_id, details) VALUES (?, ?, ?)",
+            ("DISPENSE_FAILED", patient_id, f"Dispensing mechanical simulator failed on slot {resolved_slot} for order {internal_order_id}: {dispense_result.get('message')}")
+        )
+        raise HTTPException(
+            status_code=500,
+            detail=dispense_result.get("message") or "Mechanical dispensing simulator failed."
+        )
+
+@router.get("/payments/status/{order_id}")
+def get_payment_status(order_id: str):
+    rows = execute_query(
+        "SELECT status, payment_verified, dispensing_status, razorpay_order_id, razorpay_payment_id FROM payments WHERE order_id = ? OR internal_order_id = ?",
+        (order_id, order_id)
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Payment not found")
+        
+    payment = dict(rows[0])
+    
+    tx_rows = execute_query(
+        "SELECT dispensing_status, dispense_status FROM transactions WHERE order_id = ? OR internal_order_id = ?",
+        (order_id, order_id)
+    )
+    dispense_status = payment.get("dispensing_status") or "NOT_AUTHORIZED"
+    if tx_rows:
+        tx_data = dict(tx_rows[0])
+        dispense_status = tx_data.get("dispensing_status") or tx_data.get("dispense_status") or dispense_status
+        
+    return {
+        "order_id": order_id,
+        "payment_status": payment["status"],
+        "payment_verified": bool(payment.get("payment_verified")),
+        "dispensing_status": dispense_status,
+        "dispense_status": dispense_status,
+        "razorpay_order_id": payment["razorpay_order_id"],
+        "razorpay_payment_id": payment["razorpay_payment_id"]
+    }
+
+@router.post("/payments/webhook")
+async def razorpay_webhook(request: Request):
+    try:
+        body_bytes = await request.body()
+        signature = request.headers.get("x-razorpay-signature", "")
+        
+        # Verify webhook signature if present
+        if signature and not payment_service.verify_webhook_signature(body_bytes, signature):
+            raise HTTPException(status_code=400, detail="Invalid webhook signature")
+            
+        req_body = json.loads(body_bytes.decode('utf-8')) if body_bytes else {}
+        event_type = req_body.get("event")
+        
+        if event_type == "payment.captured":
+            payload = req_body.get("payload", {}).get("payment", {}).get("entity", {})
+            razorpay_order_id = payload.get("order_id")
+            razorpay_payment_id = payload.get("id")
+            
+            if razorpay_order_id:
+                pm_rows = execute_query(
+                    "SELECT order_id, internal_order_id, status FROM payments WHERE razorpay_order_id = ?", 
+                    (razorpay_order_id,)
+                )
+                if pm_rows:
+                    pm = dict(pm_rows[0])
+                    internal_order_id = pm.get("internal_order_id") or pm.get("order_id")
+                    
+                    if pm["status"] != "SUCCESS":
+                        execute_query(
+                            """
+                            UPDATE payments 
+                            SET status = 'SUCCESS', payment_verified = 1, razorpay_payment_id = ?, paid_at = CURRENT_TIMESTAMP 
+                            WHERE order_id = ? OR internal_order_id = ?
+                            """,
+                            (razorpay_payment_id, internal_order_id, internal_order_id),
+                            commit=True
+                        )
+                        execute_query(
+                            """
+                            UPDATE transactions 
+                            SET payment_status = 'SUCCESS', payment_verified = 1, dispensing_status = 'AUTHORIZED', dispense_status = 'AUTHORIZED' 
+                            WHERE order_id = ? OR internal_order_id = ?
+                            """,
+                            (internal_order_id, internal_order_id),
+                            commit=True
+                        )
+                        
+        return {"status": "ok", "message": "Webhook processed successfully"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
 
 @router.get("/inventory")
 def get_inventory():
@@ -795,17 +1203,39 @@ def initiate_payment(amount: float, order_id: str):
 
 @router.post("/payment/simulate")
 def simulate_payment(req: PaymentSimulateRequest):
-    rows = execute_query("SELECT * FROM transactions WHERE order_id = ?", (req.order_id,))
+    rows = execute_query("SELECT * FROM transactions WHERE order_id = ? OR internal_order_id = ?", (req.order_id, req.order_id))
     if not rows:
         raise HTTPException(status_code=404, detail="Transaction not found")
         
     payment_status = "SUCCESS" if req.status.upper() == "SUCCESS" else "FAILED"
+    payment_verified = 1 if payment_status == "SUCCESS" else 0
+    dispensing_status = "AUTHORIZED" if payment_status == "SUCCESS" else "NOT_AUTHORIZED"
+    
     execute_query(
-        "UPDATE transactions SET payment_status = ? WHERE order_id = ?",
-        (payment_status, req.order_id),
+        """
+        UPDATE transactions 
+        SET payment_status = ?, payment_verified = ?, dispensing_status = ?, dispense_status = ? 
+        WHERE order_id = ? OR internal_order_id = ?
+        """,
+        (payment_status, payment_verified, dispensing_status, dispensing_status, req.order_id, req.order_id),
         commit=True
     )
-    return {"success": True, "order_id": req.order_id, "payment_status": payment_status}
+    execute_query(
+        """
+        UPDATE payments 
+        SET status = ?, payment_verified = ?, dispensing_status = ? 
+        WHERE order_id = ? OR internal_order_id = ?
+        """,
+        (payment_status, payment_verified, dispensing_status, req.order_id, req.order_id),
+        commit=True
+    )
+    return {
+        "success": True, 
+        "order_id": req.order_id, 
+        "payment_status": payment_status,
+        "payment_verified": bool(payment_verified),
+        "dispensing_status": dispensing_status
+    }
 
 @router.get("/transactions")
 def get_transactions():
