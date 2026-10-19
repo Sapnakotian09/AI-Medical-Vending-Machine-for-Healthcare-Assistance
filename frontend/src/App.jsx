@@ -2424,7 +2424,7 @@ export default function App() {
         <header className="machine-header">
           <div className="brand" onClick={() => { handleReturnHome(); navigateTo('/'); }} style={{ cursor: 'pointer' }}>
             {currentPath === '/' && (
-              <><span>🏥</span> AI Health Vending <span>Assistant</span></>
+              <><span>🏥</span> AI-Based Smart <span>Medical Vending Machine</span></>
             )}
             {currentPath === '/doctor' && (
               <><span style={{ marginRight: '5px' }}>👨‍⚕️</span> Doctor Telemedicine Portal</>
@@ -2518,12 +2518,6 @@ export default function App() {
                   </div>
                 )}
 
-                {screen === 'welcome' && (
-                  <div className="machine-status-badge">
-                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--success)', display: 'inline-block' }}></span>
-                    Touchscreen Mode Active
-                  </div>
-                )}
               </>
             )}
             {currentPath === '/doctor' && (

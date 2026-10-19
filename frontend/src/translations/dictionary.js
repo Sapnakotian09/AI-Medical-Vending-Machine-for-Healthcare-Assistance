@@ -101,7 +101,7 @@ export const UI_TRANSLATIONS = {
     welcome_hero_heading: "Healthcare, Within Your Reach.",
     welcome_hero_sub: "Smart assistance. Doctor-guided care. Convenient access to medicines.",
     tap_to_start: "Tap to Get Started",
-    kiosk_footer: "AI-Based Smart Medical Vending Machine",
+    kiosk_footer: "24/7 Telehealth Assistance & Automated Medicine Dispensing",
     available_languages_label: "Available Languages",
 
     // Enhanced Thank-You Screen
@@ -210,7 +210,7 @@ export const UI_TRANSLATIONS = {
     welcome_hero_heading: "ಆರೋಗ್ಯ ರಕ್ಷಣೆ, ನಿಮ್ಮ ಕೈಗೆಟಕುವ ದೂರದಲ್ಲಿ.",
     welcome_hero_sub: "ಸ್ಮಾರ್ಟ್ ನೆರವು. ವೈದ್ಯರ ಮಾರ್ಗದರ್ಶನದ ಆರೈಕೆ. ಔಷಧಿಗಳ ಸುಲಭ ಲಭ್ಯತೆ.",
     tap_to_start: "ಪ್ರಾರಂಭಿಸಲು ಸ್ಪರ್ಶಿಸಿ",
-    kiosk_footer: "ಎಐ-ಆಧಾರಿತ ಸ್ಮಾರ್ಟ್ ವೈದ್ಯಕೀಯ ವೆಂಡಿಂಗ್ ಯಂತ್ರ",
+    kiosk_footer: "24/7 ದೂರಸಂಪರ್ಕ ಆರೋಗ್ಯ ಸೇವೆ ಮತ್ತು ಸ್ವಯಂಚಾಲಿತ ಔಷಧಿ ವಿತರಣೆ",
     available_languages_label: "ಲಭ್ಯವಿರುವ ಭಾಷೆಗಳು",
 
     // Enhanced Thank-You Screen
@@ -319,7 +319,7 @@ export const UI_TRANSLATIONS = {
     welcome_hero_heading: "स्वास्थ्य सेवा, आपकी पहुंच में।",
     welcome_hero_sub: "स्मार्ट सहायता। डॉक्टर-निर्देशित देखभाल। दवाओं तक सुविधाजनक पहुंच।",
     tap_to_start: "शुरू करने के लिए स्पर्श करें",
-    kiosk_footer: "एआई-आधारित स्मार्ट मेडिकल वेंडिंग मशीन",
+    kiosk_footer: "24/7 टेलीहेल्थ परामर्श एवं स्वचालित दवा वितरण प्रणाली",
     available_languages_label: "उपलब्ध भाषाएं",
 
     // Enhanced Thank-You Screen
