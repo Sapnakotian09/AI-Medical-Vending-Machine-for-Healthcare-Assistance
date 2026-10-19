@@ -4,7 +4,7 @@ import { apiService } from './services/api';
 
 export default function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
-  const [screen, setScreen] = useState('welcome'); // welcome, language, chat, searching, doctor_found, video_call, prescription, explanation, confirm, payment, dispensing, completion
+  const [screen, setScreen] = useState('opening'); // opening (3s splash), welcome (interactive home), language, chat, searching, doctor_found, video_call, prescription, explanation, confirm, payment, dispensing, completion
 
   // Patient states
   const [language, setLanguage] = useState('en');
@@ -159,6 +159,16 @@ export default function App() {
       closeCallConnections();
     };
   }, []);
+
+  // 3-second automatic transition from the initial opening screen to the interactive home page
+  useEffect(() => {
+    if (screen === 'opening') {
+      const timer = setTimeout(() => {
+        setScreen('welcome');
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [screen]);
 
   const navigateTo = (path) => {
     window.history.pushState({}, '', path);
@@ -894,7 +904,7 @@ export default function App() {
   const handleStepBack = () => {
     switch (screen) {
       case 'language':
-        handleReturnHome();
+        setScreen('welcome');
         break;
       case 'chat':
         setScreen('language');
@@ -1258,6 +1268,291 @@ export default function App() {
   // UI RENDER SUB-METHODS
   // ==================================================
 
+  // Dynamic SVG Vector Logo in Motion (Heart Caring Hands + 3D Medical Cross + Embedded Capsule + AI Cybernetic Orbits)
+  const renderHeartCrossLogo = (size = 190) => (
+    <div className="heart-cross-emblem-wrap" style={{ width: size, height: size }}>
+      <div className="heart-cross-halo"></div>
+      <svg 
+        className="heart-cross-svg" 
+        viewBox="0 0 240 240" 
+        fill="none" 
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <defs>
+          {/* 1. Left Ribbon Gradient (Electric Cyan to Deep Oceanic Azure) */}
+          <linearGradient id="hc_left_ribbon" x1="40" y1="40" x2="110" y2="200" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#38bdf8" />
+            <stop offset="35%" stopColor="#22d3ee" />
+            <stop offset="65%" stopColor="#0891b2" />
+            <stop offset="100%" stopColor="#0f766e" />
+          </linearGradient>
+
+          {/* 2. Left Ribbon Inner 3D Highlight Curve */}
+          <linearGradient id="hc_left_highlight" x1="50" y1="50" x2="100" y2="170" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#e0f2fe" stopOpacity="0.8" />
+            <stop offset="50%" stopColor="#38bdf8" stopOpacity="0.4" />
+            <stop offset="100%" stopColor="#0284c7" stopOpacity="0" />
+          </linearGradient>
+
+          {/* 3. Right Wing Ribbon Gradient (Swooping Cyan/Aqua) */}
+          <linearGradient id="hc_right_ribbon" x1="210" y1="50" x2="130" y2="160" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#22d3ee" />
+            <stop offset="40%" stopColor="#06b6d4" />
+            <stop offset="85%" stopColor="#0284c7" />
+            <stop offset="100%" stopColor="#0369a1" />
+          </linearGradient>
+
+          {/* 4. Bottom Caring Palm & Fingers (Gentle Warm Coral-Pink to Cyan Palm) */}
+          <linearGradient id="hc_cradle_hand" x1="215" y1="120" x2="115" y2="215" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#fb7185" />
+            <stop offset="30%" stopColor="#f43f5e" />
+            <stop offset="65%" stopColor="#38bdf8" />
+            <stop offset="100%" stopColor="#22d3ee" />
+          </linearGradient>
+
+          {/* 5. Glowing Teal Medical Cross Gradients (Matching User Image) */}
+          <linearGradient id="hc_teal_cross" x1="60" y1="50" x2="180" y2="170" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#22d3ee" />
+            <stop offset="35%" stopColor="#06b6d4" />
+            <stop offset="70%" stopColor="#0891b2" />
+            <stop offset="100%" stopColor="#0e7490" />
+          </linearGradient>
+
+          <linearGradient id="hc_teal_cross_glow" x1="60" y1="50" x2="180" y2="170" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#67e8f9" />
+            <stop offset="50%" stopColor="#22d3ee" />
+            <stop offset="100%" stopColor="#06b6d4" />
+          </linearGradient>
+
+          {/* 6. Tilted 3D Capsule Pill Gradients (White Top-Right / Teal Bottom-Left) */}
+          <linearGradient id="hc_tilted_pill_white" x1="-15" y1="-32" x2="15" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="60%" stopColor="#f8fafc" />
+            <stop offset="100%" stopColor="#e2e8f0" />
+          </linearGradient>
+
+          <linearGradient id="hc_tilted_pill_teal" x1="-15" y1="0" x2="15" y2="32" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#22d3ee" />
+            <stop offset="40%" stopColor="#06b6d4" />
+            <stop offset="85%" stopColor="#0891b2" />
+            <stop offset="100%" stopColor="#0f766e" />
+          </linearGradient>
+
+          {/* Glow Filters */}
+          <filter id="hc_aura_blur" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="6" result="blur" />
+            <feComposite in="SourceGraphic" in2="blur" operator="over" />
+          </filter>
+
+          <filter id="hc_node_sparkle" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="3.5" result="glow" />
+            <feMerge>
+              <feMergeNode in="glow" />
+              <feMergeNode in="glow" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+
+          <filter id="hc_cross_shadow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="6" stdDeviation="10" floodColor="rgba(6, 182, 212, 0.55)" />
+          </filter>
+
+          <filter id="hc_pill_shadow" x="-50%" y="-50%" width="200%" height="200%">
+            <feDropShadow dx="-2" dy="5" stdDeviation="5" floodColor="rgba(0, 20, 35, 0.7)" />
+          </filter>
+        </defs>
+
+        {/* ============================================================
+            LAYER 1: CYBERNETIC AI ORBIT RINGS & GLOWING SATELLITE NODES
+            ============================================================ */}
+        {/* Outer Orbit Track (Clockwise Smooth Rotation) */}
+        <g className="emblem-orbit-outer">
+          {/* Main Orbit Ellipse/Circle */}
+          <circle cx="120" cy="120" r="108" stroke="rgba(34, 211, 238, 0.3)" strokeWidth="1.6" strokeDasharray="18 12 6 12" strokeLinecap="round" />
+          <circle cx="120" cy="120" r="108" stroke="rgba(6, 182, 212, 0.12)" strokeWidth="0.8" />
+          
+          {/* Glowing Satellite Nodes with Halos (Top, Right, Left) */}
+          <g className="emblem-node-glow">
+            {/* Top Node */}
+            <circle cx="120" cy="12" r="10" fill="rgba(34, 211, 238, 0.15)" />
+            <circle cx="120" cy="12" r="5" fill="#38bdf8" filter="url(#hc_node_sparkle)" />
+            <circle cx="120" cy="12" r="2" fill="#ffffff" />
+
+            {/* Right Node */}
+            <circle cx="228" cy="120" r="9" fill="rgba(34, 211, 238, 0.15)" />
+            <circle cx="228" cy="120" r="4.5" fill="#22d3ee" filter="url(#hc_node_sparkle)" />
+            <circle cx="228" cy="120" r="1.8" fill="#ffffff" />
+
+            {/* Left Node */}
+            <circle cx="12" cy="120" r="9" fill="rgba(34, 211, 238, 0.15)" />
+            <circle cx="12" cy="120" r="4.5" fill="#06b6d4" filter="url(#hc_node_sparkle)" />
+            <circle cx="12" cy="120" r="1.8" fill="#ffffff" />
+          </g>
+        </g>
+
+        {/* Inner Counter-Rotating Orbit Track (Reverse Spin) */}
+        <g className="emblem-orbit-inner">
+          <circle cx="120" cy="120" r="92" stroke="rgba(56, 189, 248, 0.18)" strokeWidth="1.2" strokeDasharray="32 18 10 18" strokeLinecap="round" />
+          <circle cx="120" cy="120" r="80" stroke="rgba(20, 184, 166, 0.15)" strokeWidth="0.8" strokeDasharray="6 10" />
+        </g>
+
+        {/* ============================================================
+            LAYER 2: CARING HANDS HEART RIBBONS (BREATHING & LEVITATING)
+            ============================================================ */}
+        <g className="emblem-heart-group">
+          {/* Ambient Heart Backdrop Glow */}
+          <path
+            d="M 120 48 C 88 18 32 36 28 86 C 24 130 68 172 120 206 C 172 172 216 130 212 86 C 208 36 152 18 120 48 Z"
+            fill="none"
+            stroke="rgba(6, 182, 212, 0.2)"
+            strokeWidth="8"
+            filter="url(#hc_aura_blur)"
+          />
+
+          {/* Left Caring Hand Ribbon (Sweeping 3D Cyan-Blue Curve) */}
+          <path
+            d="M 118 46 C 88 18 34 32 28 82 C 22 126 64 168 120 206 C 78 180 44 142 46 98 C 48 64 82 44 118 64 Z"
+            fill="url(#hc_left_ribbon)"
+            filter="url(#hc_aura_blur)"
+          />
+          {/* Left Ribbon Specular Sheen Overlay */}
+          <path
+            d="M 112 50 C 86 28 42 40 36 84 C 32 118 66 156 106 186 C 68 162 48 132 50 96 C 52 68 84 50 112 50 Z"
+            fill="url(#hc_left_highlight)"
+          />
+
+          {/* Right Upper Wing Ribbon (Cyan Teardrop Curve) */}
+          <path
+            d="M 122 48 C 150 20 202 36 208 84 C 212 118 184 148 144 150 C 168 138 186 116 186 90 C 186 64 152 46 122 66 Z"
+            fill="url(#hc_right_ribbon)"
+            filter="url(#hc_aura_blur)"
+          />
+
+          {/* Bottom Caring Palm & Fingers (Gentle Coral-Pink Cradling Base to Cyan Palm) */}
+          <path
+            d="M 204 102 C 210 142 174 186 120 208 C 148 194 178 170 184 144 C 188 126 196 112 204 102 Z"
+            fill="url(#hc_cradle_hand)"
+            filter="url(#hc_aura_blur)"
+          />
+          {/* Inner Cradling Hand Extension */}
+          <path
+            d="M 120 206 C 146 192 172 170 174 144 C 160 156 138 172 120 184 Z"
+            fill="url(#hc_cradle_hand)"
+            opacity="0.85"
+          />
+
+          {/* ============================================================
+              LAYER 3: 3D ROUNDED MEDICAL CROSS (ELEVATED & BEVELED)
+              ============================================================ */}
+          {/* ============================================================
+              LAYER 3: GLOWING TEAL MEDICAL CROSS (FROM USER REFERENCE IMAGE)
+              ============================================================ */}
+          <g className="emblem-cross-3d" filter="url(#hc_cross_shadow)">
+            {/* Outer Cyan Neon Glow Chamfer */}
+            <rect x="96" y="54" width="48" height="112" rx="20" fill="url(#hc_teal_cross_glow)" opacity="0.4" filter="url(#hc_aura_blur)" />
+            <rect x="64" y="86" width="112" height="48" rx="20" fill="url(#hc_teal_cross_glow)" opacity="0.4" filter="url(#hc_aura_blur)" />
+
+            {/* Main Vibrant Teal Cross Body */}
+            <rect x="98" y="56" width="44" height="108" rx="18" fill="url(#hc_teal_cross)" stroke="#67e8f9" strokeWidth="1.6" />
+            <rect x="66" y="88" width="108" height="44" rx="18" fill="url(#hc_teal_cross)" stroke="#67e8f9" strokeWidth="1.6" />
+
+            {/* Inner Corner Welds for Seamless Cross Surface */}
+            <circle cx="98" cy="88" r="4" fill="url(#hc_teal_cross)" />
+            <circle cx="142" cy="88" r="4" fill="url(#hc_teal_cross)" />
+            <circle cx="98" cy="132" r="4" fill="url(#hc_teal_cross)" />
+            <circle cx="142" cy="132" r="4" fill="url(#hc_teal_cross)" />
+
+            {/* Inner Rounded Inset Contour (Double outline as in reference image) */}
+            <rect x="104" y="62" width="32" height="96" rx="12" fill="none" stroke="rgba(255, 255, 255, 0.75)" strokeWidth="1.4" />
+            <rect x="72" y="94" width="96" height="32" rx="12" fill="none" stroke="rgba(255, 255, 255, 0.75)" strokeWidth="1.4" />
+          </g>
+
+          {/* ============================================================
+              LAYER 4: TILTED 3D MEDICINE CAPSULE PILL (FROM USER REFERENCE)
+              ============================================================ */}
+          <g className="emblem-capsule-group" transform="translate(120, 110) rotate(-38)" filter="url(#hc_pill_shadow)">
+            {/* Top-Right Half (Pure Pearl White Dome) */}
+            <path
+              d="M -15 0 L -15 -16 C -15 -24.8, -8.3 -32, 0 -32 C 8.3 -32, 15 -24.8, 15 -16 L 15 0 Z"
+              fill="url(#hc_tilted_pill_white)"
+              stroke="rgba(255, 255, 255, 0.95)"
+              strokeWidth="0.8"
+            />
+
+            {/* Bottom-Left Half (Vibrant Teal / Cyan Dome) */}
+            <path
+              d="M -15 0 L 15 0 L 15 16 C 15 24.8, 8.3 32, 0 32 C -8.3 32, -15 24.8, -15 16 Z"
+              fill="url(#hc_tilted_pill_teal)"
+              stroke="rgba(34, 211, 238, 0.8)"
+              strokeWidth="0.8"
+            />
+
+            {/* Center Dividing Seam Ring */}
+            <line x1="-15" y1="0" x2="15" y2="0" stroke="rgba(255, 255, 255, 0.95)" strokeWidth="1.4" />
+            <line x1="-15" y1="0.8" x2="15" y2="0.8" stroke="rgba(8, 47, 73, 0.35)" strokeWidth="0.8" />
+
+            {/* 3D Specular Highlight Arc on White Dome */}
+            <path
+              d="M -8 -16 C -8 -23, -3 -27, 3 -27"
+              stroke="#ffffff"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              opacity="0.95"
+            />
+
+            {/* Specular Sheen on Teal Half */}
+            <circle cx="-5" cy="14" r="1.4" fill="#ffffff" opacity="0.8" />
+
+            {/* Subtle Pill Shimmer Sweep Effect */}
+            <ellipse cx="0" cy="0" rx="9" ry="24" fill="rgba(255, 255, 255, 0.12)" className="emblem-capsule-shimmer" />
+          </g>
+
+          {/* Center Precision Energy Sparkle */}
+          <circle cx="120" cy="110" r="1.8" fill="#ffffff" filter="url(#hc_node_sparkle)" />
+        </g>
+      </svg>
+    </div>
+  );
+
+  // Opening Screen: displays big WELCOME, Logo in Motion, and machine title for 3 seconds before auto-advancing
+  const renderOpening = () => (
+    <div 
+      className="opening-screen-container"
+      onClick={() => setScreen('welcome')}
+      role="button"
+      tabIndex={0}
+      title="Tap to continue"
+    >
+      <div className="standby-glow standby-glow-1"></div>
+
+      <div className="opening-content">
+        {/* 1. Big WELCOME Text */}
+        <h1 className="opening-welcome-title">
+          W E L C O M E
+        </h1>
+
+        {/* 2. Logo in Motion */}
+        <div className="opening-logo-wrap">
+          {renderHeartCrossLogo(200)}
+        </div>
+
+        {/* 3. Machine Title */}
+        <h2 className="opening-machine-title">
+          AI-Based Smart Medical Vending Machine
+        </h2>
+
+        {/* 4. Initializing Loading Progress Bar */}
+        <div className="opening-loading-bar-wrap">
+          <div className="opening-progress-track">
+            <div className="opening-progress-fill"></div>
+          </div>
+          <span className="opening-loading-text">System Loading... Please Wait</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  // Screen 2: Interactive Welcome & Language Screen
   const renderWelcome = () => (
     <div className="welcome-stage">
       {/* Soft Ambient Medical Aura */}
@@ -1266,85 +1561,23 @@ export default function App() {
 
       {/* Main Interactive Healthcare Content */}
       <div className="welcome-content">
-        {/* Project Eyebrow Badge */}
-        <div className="project-eyebrow">
-          <span className="eyebrow-dot"></span>
-          <span>{t('project_name')}</span>
+        {/* Pill Badge Centered in Middle */}
+        <div className="welcome-badge-wrap">
+          <div className="project-eyebrow">
+            <span className="eyebrow-dot"></span>
+            <span>AI-POWERED SMART HEALTHCARE</span>
+          </div>
         </div>
 
-        {/* Central Unique Medical-AI Emblem */}
-        <div className="emblem-wrapper" aria-hidden="true">
-          <div className="emblem-halo"></div>
-          <svg className="emblem-svg" viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="crossGrad" x1="40" y1="40" x2="120" y2="120" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#22d3ee" />
-                <stop offset="50%" stopColor="#0d9488" />
-                <stop offset="100%" stopColor="#06b6d4" />
-              </linearGradient>
-              <linearGradient id="capTop" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#ffffff" />
-                <stop offset="100%" stopColor="#cbd5e1" />
-              </linearGradient>
-              <linearGradient id="capBot" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#22d3ee" />
-                <stop offset="100%" stopColor="#0f766e" />
-              </linearGradient>
-              <filter id="glowFilter" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="4" result="blur" />
-                <feComposite in="SourceGraphic" in2="blur" operator="over" />
-              </filter>
-            </defs>
-
-            {/* AI Orbital Tech Rings */}
-            <circle cx="80" cy="80" r="72" stroke="rgba(56, 189, 248, 0.25)" strokeWidth="1.5" strokeDasharray="6 8" className="emblem-orbit-ring" />
-            <circle cx="80" cy="80" r="60" stroke="rgba(20, 184, 166, 0.3)" strokeWidth="1.5" />
-            
-            {/* Satellite Data Nodes */}
-            <circle cx="152" cy="80" r="3.5" fill="#22d3ee" className="emblem-orbit-ring" />
-            <circle cx="8" cy="80" r="3" fill="#14b8a6" className="emblem-orbit-ring" />
-            <circle cx="80" cy="8" r="2.5" fill="#38bdf8" className="emblem-orbit-ring" />
-            
-            {/* Rounded Medical Cross */}
-            <g className="emblem-cross-glow">
-              <path
-                d="M68 46 C68 42.7 70.7 40 74 40 L86 40 C89.3 40 92 42.7 92 46 L92 68 L114 68 C117.3 68 120 70.7 120 74 L120 86 C120 89.3 117.3 92 114 92 L92 92 L92 114 C92 117.3 89.3 120 86 120 L74 120 C70.7 120 68 117.3 68 114 L68 92 L46 92 C42.7 92 40 89.3 40 86 L40 74 C40 70.7 42.7 68 46 68 L68 68 Z"
-                fill="url(#crossGrad)"
-                filter="url(#glowFilter)"
-                opacity="0.95"
-              />
-              <path
-                d="M72 50 C72 48.9 72.9 48 74 48 L86 48 C87.1 48 88 48.9 88 50 L88 72 L110 72 C111.1 72 112 72.9 112 74 L112 86 C112 87.1 111.1 88 110 88 L88 88 L88 110 C88 111.1 87.1 112 86 112 L74 112 C72.9 112 72 111.1 72 110 L72 88 L50 88 C48.9 88 48 87.1 48 86 L48 74 C48 72.9 48.9 72 50 72 L72 72 Z"
-                fill="none"
-                stroke="rgba(255, 255, 255, 0.6)"
-                strokeWidth="1.5"
-              />
-            </g>
-
-            {/* Modern Medicine Capsule Angle */}
-            <g transform="rotate(35 80 80)">
-              {/* Capsule Shadow */}
-              <rect x="67" y="55" width="26" height="50" rx="13" fill="rgba(0,0,0,0.3)" transform="translate(2, 3)" />
-              {/* Capsule Upper Half - Medical White */}
-              <path d="M67 68 C67 60.8 72.8 55 80 55 C87.2 55 93 60.8 93 68 L93 80 L67 80 Z" fill="url(#capTop)" />
-              {/* Capsule Lower Half - Futuristic Aqua */}
-              <path d="M67 80 L93 80 L93 92 C93 99.2 87.2 105 80 105 C72.8 105 67 99.2 67 92 Z" fill="url(#capBot)" />
-              {/* Capsule Separator Band */}
-              <line x1="67" y1="80" x2="93" y2="80" stroke="rgba(255,255,255,0.7)" strokeWidth="1.5" />
-              {/* Gloss Highlight Arc */}
-              <path d="M71 63 C73 59 77 58 80 58" stroke="rgba(255,255,255,0.8)" strokeWidth="2" strokeLinecap="round" />
-            </g>
-          </svg>
-        </div>
-
-        {/* Headings */}
+        {/* Main Heading at Top */}
         <h1 className="welcome-hero-title">
           {t('welcome_hero_heading')}
         </h1>
-        
-        <p className="welcome-hero-subtitle">
-          {t('welcome_hero_sub')}
-        </p>
+
+        {/* Central Unique Medical-AI Emblem in Motion (Middle) */}
+        <div className="emblem-wrapper" aria-hidden="true" style={{ width: '160px', height: '160px', margin: '6px 0' }}>
+          {renderHeartCrossLogo(160)}
+        </div>
 
         {/* Proximity Simulator Banner (Only active when calibration panel is engaged for testing) */}
         {!personDetected && showDemoPanel ? (
@@ -1590,10 +1823,10 @@ export default function App() {
       <div className="coil-spinner" style={{ width: '80px', height: '80px', borderWidth: '8px', borderColor: 'var(--accent) transparent var(--accent) transparent' }}></div>
       <h2 style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--accent)' }}>{t('finding_doctor')}</h2>
       <p style={{ maxWidth: '500px', color: 'var(--text-secondary)' }}>
-        Finding currently available online verified doctors. Please standby...
+        {t('finding_doctor_sub')}
       </p>
       <button className="touch-btn touch-btn-secondary" style={{ padding: '12px 24px', marginTop: '20px' }} onClick={handleReturnHome}>
-        ✕ Cancel Consultation
+        ✕ {t('cancel_consultation_btn')}
       </button>
     </div>
   );
@@ -1610,7 +1843,7 @@ export default function App() {
           📹 {t('start_consultation_btn')}
         </button>
         <button className="touch-btn touch-btn-secondary" style={{ padding: '12px' }} onClick={handleReturnHome}>
-          ✕ Cancel
+          ✕ {t('cancel_btn')}
         </button>
       </div>
     </div>
@@ -1730,7 +1963,7 @@ export default function App() {
             <strong style={{ fontSize: '1.1rem' }}>{prescription?.doctor_id || "steve"}</strong>
           </div>
           <div style={{ gridColumn: 'span 2' }}>
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block' }}>Medicine / Product</span>
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block' }}>{t('medicine_name_label')}</span>
             <strong style={{ fontSize: '1.4rem', color: 'var(--secondary)' }}>{prescription?.medicine_name}</strong>
           </div>
           <div>
@@ -2418,24 +2651,25 @@ export default function App() {
   );
 
   return (
-    <div style={{ position: 'relative', width: '100%', display: 'flex', justifyContent: 'center' }}>
+    <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
       
-      <div className="vending-cabinet">
-        <header className="machine-header">
-          <div className="brand" onClick={() => { handleReturnHome(); navigateTo('/'); }} style={{ cursor: 'pointer' }}>
-            {currentPath === '/' && (
-              <><span>🏥</span> AI-Based Smart <span>Medical Vending Machine</span></>
-            )}
-            {currentPath === '/doctor' && (
-              <><span style={{ marginRight: '5px' }}>👨‍⚕️</span> Doctor Telemedicine Portal</>
-            )}
-            {currentPath === '/admin' && (
-              <><span style={{ marginRight: '5px' }}>⚙️</span> Admin Dashboard</>
-            )}
-          </div>
+      <div className="vending-cabinet" style={{ position: 'relative', width: '100%', maxWidth: '1024px' }}>
+        {screen !== 'opening' && screen !== 'welcome' && (
+          <header className="machine-header">
+            <div className="brand" onClick={() => { handleReturnHome(); navigateTo('/'); }} style={{ cursor: 'pointer' }}>
+              {currentPath === '/' && (
+                <><span>🏥</span> AI-Based Smart Medical Vending Machine</>
+              )}
+              {currentPath === '/doctor' && (
+                <><span style={{ marginRight: '5px' }}>👨‍⚕️</span> Doctor Telemedicine Portal</>
+              )}
+              {currentPath === '/admin' && (
+                <><span style={{ marginRight: '5px' }}>⚙️</span> Admin Dashboard</>
+              )}
+            </div>
 
-          <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
-            {currentPath === '/' && (
+            <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
+              {currentPath === '/' && (
               <>
                 {screen !== 'welcome' && screen !== 'completion' && screen !== 'dispensing' && (
                   <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
@@ -2548,10 +2782,12 @@ export default function App() {
             )}
           </div>
         </header>
+        )}
 
-        <main className="machine-screen">
+        <main className="machine-screen" style={screen === 'opening' ? { padding: 0 } : undefined}>
           {currentPath === '/' && (
             <>
+              {screen === 'opening' && renderOpening()}
               {screen === 'welcome' && renderWelcome()}
               {screen === 'language' && renderLanguageSelection()}
               {screen === 'chat' && renderChatbot()}

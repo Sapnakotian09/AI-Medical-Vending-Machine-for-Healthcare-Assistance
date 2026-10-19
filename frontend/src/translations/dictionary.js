@@ -37,6 +37,9 @@ export const UI_TRANSLATIONS = {
     
     // Available Doctor system new translations
     finding_doctor: "Finding an available doctor...",
+    finding_doctor_sub: "Finding currently available online verified doctors. Please standby...",
+    cancel_consultation_btn: "Cancel Consultation",
+    cancel_btn: "Cancel",
     doctor_found: "Available Verified Doctor Found",
     doctor_is_available: "is available.",
     start_consultation_btn: "Start Video Consultation",
@@ -97,8 +100,8 @@ export const UI_TRANSLATIONS = {
     completion_title: "Transaction Completed",
     summary_title: "Transaction Summary",
     // Enhanced Welcome Screen
-    project_name: "AI-Powered Smart Healthcare",
-    welcome_hero_heading: "Healthcare, Within Your Reach.",
+    project_name: "AI-Based Smart Medical Vending Machine",
+    welcome_hero_heading: "AI-Based Smart Medical Vending Machine",
     welcome_hero_sub: "Smart assistance. Doctor-guided care. Convenient access to medicines.",
     tap_to_start: "Tap to Get Started",
     kiosk_footer: "24/7 Telehealth Assistance & Automated Medicine Dispensing",
@@ -152,6 +155,9 @@ export const UI_TRANSLATIONS = {
     doctor_status_offline: "ಪ್ರಸ್ತುತ ವೈದ್ಯರು ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ನಂತರ ಪ್ರಯತ್ನಿಸಿ.",
 
     finding_doctor: "ಲಭ್ಯವಿರುವ ವೈದ್ಯರನ್ನು ಹುಡುಕಲಾಗುತ್ತಿದೆ...",
+    finding_doctor_sub: "ಪ್ರಸ್ತುತ ಲಭ್ಯವಿರುವ ಪರಿಶೀಲಿಸಿದ ವೈದ್ಯರನ್ನು ಹುಡುಕಲಾಗುತ್ತಿದೆ. ದಯವಿಟ್ಟು ನಿರೀಕ್ಷಿಸಿ...",
+    cancel_consultation_btn: "ಸಮಾಲೋಚನೆ ರದ್ದುಮಾಡಿ",
+    cancel_btn: "ರದ್ದುಮಾಡಿ",
     doctor_found: "ಪರಿಶೀಲಿಸಿದ ವೈದ್ಯರು ಕಂಡುಬಂದಿದ್ದಾರೆ",
     doctor_is_available: "ಲಭ್ಯವಿದ್ದಾರೆ.",
     start_consultation_btn: "ವಿಡಿಯೋ ಸಮಾಲೋಚನೆ ಪ್ರಾರಂಭಿಸಿ",
@@ -206,8 +212,8 @@ export const UI_TRANSLATIONS = {
     completion_title: "ವಹಿವಾಟು ಪೂರ್ಣಗೊಂಡಿದೆ",
     summary_title: "ವಹಿವಾಟಿನ ಸಾರಾಂಶ",
     // Enhanced Welcome Screen
-    project_name: "ಎಐ-ಚಾಲಿತ ಸ್ಮಾರ್ಟ್ ಹೆಲ್ತ್‌ಕೇರ್",
-    welcome_hero_heading: "ಆರೋಗ್ಯ ರಕ್ಷಣೆ, ನಿಮ್ಮ ಕೈಗೆಟಕುವ ದೂರದಲ್ಲಿ.",
+    project_name: "ಎಐ-ಆಧಾರಿತ ಸ್ಮಾರ್ಟ್ ವೈದ್ಯಕೀಯ ವೆಂಡಿಂಗ್ ಯಂತ್ರ",
+    welcome_hero_heading: "ಎಐ-ಆಧಾರಿತ ಸ್ಮಾರ್ಟ್ ವೈದ್ಯಕೀಯ ವೆಂಡಿಂಗ್ ಯಂತ್ರ",
     welcome_hero_sub: "ಸ್ಮಾರ್ಟ್ ನೆರವು. ವೈದ್ಯರ ಮಾರ್ಗದರ್ಶನದ ಆರೈಕೆ. ಔಷಧಿಗಳ ಸುಲಭ ಲಭ್ಯತೆ.",
     tap_to_start: "ಪ್ರಾರಂಭಿಸಲು ಸ್ಪರ್ಶಿಸಿ",
     kiosk_footer: "24/7 ದೂರಸಂಪರ್ಕ ಆರೋಗ್ಯ ಸೇವೆ ಮತ್ತು ಸ್ವಯಂಚಾಲಿತ ಔಷಧಿ ವಿತರಣೆ",
@@ -261,6 +267,9 @@ export const UI_TRANSLATIONS = {
     doctor_status_offline: "इस समय कोई डॉक्टर ऑनलाइन नहीं है। कृपया बाद में पुनः प्रयास करें।",
 
     finding_doctor: "उपलब्ध डॉक्टर की खोज की जा रही है...",
+    finding_doctor_sub: "वर्तमान में उपलब्ध सत्यापित डॉक्टरों की खोज की जा रही है। कृपया प्रतीक्षा करें...",
+    cancel_consultation_btn: "परामर्श रद्द करें",
+    cancel_btn: "रद्द करें",
     doctor_found: "सत्यापित डॉक्टर मिल गए हैं",
     doctor_is_available: "उपलब्ध हैं।",
     start_consultation_btn: "वीडियो परामर्श शुरू करें",
@@ -315,8 +324,8 @@ export const UI_TRANSLATIONS = {
     completion_title: "लेन-देन पूरा हुआ",
     summary_title: "लेन-देन का विवरण",
     // Enhanced Welcome Screen
-    project_name: "एआई-संचालित स्मार्ट हेल्थकेयर",
-    welcome_hero_heading: "स्वास्थ्य सेवा, आपकी पहुंच में।",
+    project_name: "एआई-आधारित स्मार्ट मेडिकल वेंडिंग मशीन",
+    welcome_hero_heading: "एआई-आधारित स्मार्ट मेडिकल वेंडिंग मशीन",
     welcome_hero_sub: "स्मार्ट सहायता। डॉक्टर-निर्देशित देखभाल। दवाओं तक सुविधाजनक पहुंच।",
     tap_to_start: "शुरू करने के लिए स्पर्श करें",
     kiosk_footer: "24/7 टेलीहेल्थ परामर्श एवं स्वचालित दवा वितरण प्रणाली",
