@@ -890,6 +890,80 @@ export default function App() {
     closeCallConnections();
   };
 
+  // Go back exactly ONE STEP in the patient workflow
+  const handleStepBack = () => {
+    switch (screen) {
+      case 'language':
+        handleReturnHome();
+        break;
+      case 'chat':
+        setScreen('language');
+        break;
+      case 'searching':
+        setScreen('chat');
+        break;
+      case 'doctor_found':
+        setScreen('chat');
+        break;
+      case 'video_call':
+        closeCallConnections();
+        setScreen('chat');
+        break;
+      case 'prescription':
+        setScreen('chat');
+        break;
+      case 'explanation':
+        setScreen('prescription');
+        break;
+      case 'confirm':
+        if (prescription) {
+          setScreen('prescription');
+        } else {
+          setScreen('chat');
+        }
+        break;
+      case 'payment':
+        setPaymentStatus('PENDING');
+        setSimulatedUPIActive(false);
+        setScreen('confirm');
+        break;
+      default:
+        handleReturnHome();
+        break;
+    }
+  };
+
+  // Inactivity timeout: safely return to welcome screen if a user leaves the kiosk idle
+  // NEVER interrupts active medical workflows (video calls, active consultation, payment, prescription, dispensing)
+  useEffect(() => {
+    if (currentPath !== '/') return;
+    if (screen === 'welcome') return;
+
+    // Protected medical workflow screens where timeout is strictly forbidden
+    const protectedScreens = ['video_call', 'prescription', 'explanation', 'confirm', 'payment', 'dispensing', 'completion'];
+    if (protectedScreens.includes(screen)) return;
+
+    // Never timeout if an active medical consultation, prescription, or payment/dispense processing is ongoing
+    if (activeConsultation || prescription || paymentStatus === 'PROCESSING' || dispenseStatus === 'PROCESSING') return;
+
+    let timeoutId;
+    const resetTimer = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        handleReturnHome();
+      }, 90000); // 90 seconds idle
+    };
+
+    const userActivityEvents = ['touchstart', 'mousedown', 'keydown', 'scroll', 'click'];
+    userActivityEvents.forEach(evt => window.addEventListener(evt, resetTimer, { passive: true }));
+    resetTimer();
+
+    return () => {
+      clearTimeout(timeoutId);
+      userActivityEvents.forEach(evt => window.removeEventListener(evt, resetTimer));
+    };
+  }, [currentPath, screen, activeConsultation, prescription, paymentStatus, dispenseStatus]);
+
   // Utilities
   const startCallTimer = () => {
     setCallDuration(0);
@@ -1185,45 +1259,152 @@ export default function App() {
   // ==================================================
 
   const renderWelcome = () => (
-    <div className="flex-center" style={{ flexDirection: 'column', height: '100%', textAlign: 'center', gap: '20px' }}>
-      <div style={{ fontSize: '4.5rem' }}>🏥</div>
-      <h1 style={{ fontSize: '2.5rem', fontWeight: 800, color: 'var(--primary)', letterSpacing: '-0.5px' }}>
-        {t('welcome_title')}
-      </h1>
-      <p style={{ fontSize: '1.2rem', color: 'var(--text-secondary)' }}>
-        {t('welcome_subtitle')}
-      </p>
-      
-      {!personDetected && showDemoPanel ? (
-        <div className="glass-panel" style={{ width: '100%', maxWidth: '500px', padding: '20px', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
-          <div style={{ color: 'var(--danger)', fontWeight: 700, marginBottom: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-            <span>⚠️</span> Standby Mode
-          </div>
-          <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '15px' }}>
-            The machine is idle. Please activate the proximity sensor to start.
-          </p>
-          <button className="touch-btn touch-btn-primary glow-effect" onClick={() => handleToggleState('person_detected', personDetected)}>
-            Activate Proximity Sensor
-          </button>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginTop: '10px' }}>
-          <button className="touch-btn touch-btn-primary glow-effect" style={{ padding: '20px 40px', fontSize: '1.3rem' }} onClick={handleStart}>
-            <span>👉</span> {t('start_button')}
-          </button>
-          
-          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
-            <button className="touch-btn touch-btn-secondary" style={{ padding: '8px 16px', fontSize: '0.9rem' }} onClick={() => { setLanguage('en'); setScreen('chat'); setChatHistory([{ sender: 'assistant', text: UI_TRANSLATIONS.en.welcome }]); }}>English</button>
-            <button className="touch-btn touch-btn-secondary" style={{ padding: '8px 16px', fontSize: '0.9rem' }} onClick={() => { setLanguage('kn'); setScreen('chat'); setChatHistory([{ sender: 'assistant', text: UI_TRANSLATIONS.kn.welcome }]); }}>ಕನ್ನಡ</button>
-            <button className="touch-btn touch-btn-secondary" style={{ padding: '8px 16px', fontSize: '0.9rem' }} onClick={() => { setLanguage('hi'); setScreen('chat'); setChatHistory([{ sender: 'assistant', text: UI_TRANSLATIONS.hi.welcome }]); }}>हिन्दी</button>
-          </div>
-        </div>
-      )}
+    <div className="welcome-stage">
+      {/* Soft Ambient Medical Aura */}
+      <div className="welcome-glow-sphere welcome-glow-1"></div>
+      <div className="welcome-glow-sphere welcome-glow-2"></div>
 
+      {/* Main Interactive Healthcare Content */}
+      <div className="welcome-content">
+        {/* Project Eyebrow Badge */}
+        <div className="project-eyebrow">
+          <span className="eyebrow-dot"></span>
+          <span>{t('project_name')}</span>
+        </div>
 
-      <div className="disclaimer-box" style={{ maxWidth: '600px' }}>
-        <strong>{t('disclaimer_heading')}</strong>: {t('disclaimer_text')}
+        {/* Central Unique Medical-AI Emblem */}
+        <div className="emblem-wrapper" aria-hidden="true">
+          <div className="emblem-halo"></div>
+          <svg className="emblem-svg" viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="crossGrad" x1="40" y1="40" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#22d3ee" />
+                <stop offset="50%" stopColor="#0d9488" />
+                <stop offset="100%" stopColor="#06b6d4" />
+              </linearGradient>
+              <linearGradient id="capTop" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ffffff" />
+                <stop offset="100%" stopColor="#cbd5e1" />
+              </linearGradient>
+              <linearGradient id="capBot" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#22d3ee" />
+                <stop offset="100%" stopColor="#0f766e" />
+              </linearGradient>
+              <filter id="glowFilter" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="4" result="blur" />
+                <feComposite in="SourceGraphic" in2="blur" operator="over" />
+              </filter>
+            </defs>
+
+            {/* AI Orbital Tech Rings */}
+            <circle cx="80" cy="80" r="72" stroke="rgba(56, 189, 248, 0.25)" strokeWidth="1.5" strokeDasharray="6 8" className="emblem-orbit-ring" />
+            <circle cx="80" cy="80" r="60" stroke="rgba(20, 184, 166, 0.3)" strokeWidth="1.5" />
+            
+            {/* Satellite Data Nodes */}
+            <circle cx="152" cy="80" r="3.5" fill="#22d3ee" className="emblem-orbit-ring" />
+            <circle cx="8" cy="80" r="3" fill="#14b8a6" className="emblem-orbit-ring" />
+            <circle cx="80" cy="8" r="2.5" fill="#38bdf8" className="emblem-orbit-ring" />
+            
+            {/* Rounded Medical Cross */}
+            <g className="emblem-cross-glow">
+              <path
+                d="M68 46 C68 42.7 70.7 40 74 40 L86 40 C89.3 40 92 42.7 92 46 L92 68 L114 68 C117.3 68 120 70.7 120 74 L120 86 C120 89.3 117.3 92 114 92 L92 92 L92 114 C92 117.3 89.3 120 86 120 L74 120 C70.7 120 68 117.3 68 114 L68 92 L46 92 C42.7 92 40 89.3 40 86 L40 74 C40 70.7 42.7 68 46 68 L68 68 Z"
+                fill="url(#crossGrad)"
+                filter="url(#glowFilter)"
+                opacity="0.95"
+              />
+              <path
+                d="M72 50 C72 48.9 72.9 48 74 48 L86 48 C87.1 48 88 48.9 88 50 L88 72 L110 72 C111.1 72 112 72.9 112 74 L112 86 C112 87.1 111.1 88 110 88 L88 88 L88 110 C88 111.1 87.1 112 86 112 L74 112 C72.9 112 72 111.1 72 110 L72 88 L50 88 C48.9 88 48 87.1 48 86 L48 74 C48 72.9 48.9 72 50 72 L72 72 Z"
+                fill="none"
+                stroke="rgba(255, 255, 255, 0.6)"
+                strokeWidth="1.5"
+              />
+            </g>
+
+            {/* Modern Medicine Capsule Angle */}
+            <g transform="rotate(35 80 80)">
+              {/* Capsule Shadow */}
+              <rect x="67" y="55" width="26" height="50" rx="13" fill="rgba(0,0,0,0.3)" transform="translate(2, 3)" />
+              {/* Capsule Upper Half - Medical White */}
+              <path d="M67 68 C67 60.8 72.8 55 80 55 C87.2 55 93 60.8 93 68 L93 80 L67 80 Z" fill="url(#capTop)" />
+              {/* Capsule Lower Half - Futuristic Aqua */}
+              <path d="M67 80 L93 80 L93 92 C93 99.2 87.2 105 80 105 C72.8 105 67 99.2 67 92 Z" fill="url(#capBot)" />
+              {/* Capsule Separator Band */}
+              <line x1="67" y1="80" x2="93" y2="80" stroke="rgba(255,255,255,0.7)" strokeWidth="1.5" />
+              {/* Gloss Highlight Arc */}
+              <path d="M71 63 C73 59 77 58 80 58" stroke="rgba(255,255,255,0.8)" strokeWidth="2" strokeLinecap="round" />
+            </g>
+          </svg>
+        </div>
+
+        {/* Headings */}
+        <h1 className="welcome-hero-title">
+          {t('welcome_hero_heading')}
+        </h1>
+        
+        <p className="welcome-hero-subtitle">
+          {t('welcome_hero_sub')}
+        </p>
+
+        {/* Proximity Simulator Banner (Only active when calibration panel is engaged for testing) */}
+        {!personDetected && showDemoPanel ? (
+          <div className="glass-panel" style={{ width: '100%', maxWidth: '480px', padding: '16px', border: '1px solid rgba(239, 68, 68, 0.3)', margin: '8px 0' }}>
+            <div style={{ color: 'var(--danger)', fontWeight: 700, marginBottom: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+              <span>⚠️</span> Standby Mode
+            </div>
+            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+              Proximity sensor is idle. Please activate sensor to simulate patient approach.
+            </p>
+            <button className="touch-btn touch-btn-primary glow-effect" style={{ padding: '8px 20px', fontSize: '0.9rem' }} onClick={() => handleToggleState('person_detected', personDetected)}>
+              Activate Proximity Sensor
+            </button>
+          </div>
+        ) : (
+          /* Primary Prominent Touch Button */
+          <button
+            className="welcome-start-btn"
+            onClick={handleStart}
+            aria-label={t('tap_to_start')}
+          >
+            <span>{t('tap_to_start')}</span>
+            <span className="btn-chevron">➔</span>
+          </button>
+        )}
+
+        {/* Available Languages Bar */}
+        <div className="welcome-languages-card">
+          <span className="languages-label">{t('available_languages_label')}</span>
+          <div className="languages-pills">
+            <button
+              type="button"
+              className={`lang-pill ${language === 'en' ? 'active' : ''}`}
+              onClick={() => setLanguage('en')}
+            >
+              English
+            </button>
+            <button
+              type="button"
+              className={`lang-pill ${language === 'kn' ? 'active' : ''}`}
+              onClick={() => setLanguage('kn')}
+            >
+              ಕನ್ನಡ (Kannada)
+            </button>
+            <button
+              type="button"
+              className={`lang-pill ${language === 'hi' ? 'active' : ''}`}
+              onClick={() => setLanguage('hi')}
+            >
+              हिन्दी (Hindi)
+            </button>
+          </div>
+        </div>
       </div>
+
+      {/* Screen Footer */}
+      <footer className="welcome-footer">
+        <span className="footer-secure-icon">🛡️</span>
+        <span>{t('kiosk_footer')}</span>
+      </footer>
     </div>
   );
 
@@ -1234,6 +1415,14 @@ export default function App() {
         <button className="touch-btn touch-btn-secondary" style={{ padding: '20px', fontSize: '1.25rem' }} onClick={() => handleSelectLanguage('en')}>English</button>
         <button className="touch-btn touch-btn-secondary" style={{ padding: '20px', fontSize: '1.25rem' }} onClick={() => handleSelectLanguage('kn')}>ಕನ್ನಡ (Kannada)</button>
         <button className="touch-btn touch-btn-secondary" style={{ padding: '20px', fontSize: '1.25rem' }} onClick={() => handleSelectLanguage('hi')}>हिन्दी (Hindi)</button>
+        
+        <button
+          className="touch-btn touch-btn-secondary"
+          style={{ padding: '15px', fontSize: '1.05rem', border: '1.5px dashed rgba(255,255,255,0.25)', color: '#ffffff', marginTop: '10px' }}
+          onClick={handleStepBack}
+        >
+          ⬅ {t('go_back')}
+        </button>
       </div>
     </div>
   );
@@ -1241,7 +1430,17 @@ export default function App() {
   const renderChatbot = () => (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-        <h2 style={{ fontSize: '1.5rem', fontWeight: 700 }}>{t('chat_title')}</h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <button
+            onClick={handleStepBack}
+            className="touch-btn touch-btn-secondary"
+            style={{ padding: '6px 14px', fontSize: '0.85rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', color: '#ffffff' }}
+            title={t('go_back')}
+          >
+            ⬅ {t('go_back')}
+          </button>
+          <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: 0 }}>{t('chat_title')}</h2>
+        </div>
         <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Patient ID: <strong>{patientId}</strong></span>
       </div>
 
@@ -1793,23 +1992,70 @@ export default function App() {
   };
 
   const renderCompletion = () => (
-    <div className="flex-center" style={{ flexDirection: 'column', height: '100%', gap: '20px', textAlign: 'center' }}>
-      <div style={{ fontSize: '5rem', color: 'var(--success)' }}>🎉</div>
-      <h2 style={{ fontSize: '2.2rem', fontWeight: 700, color: 'var(--success)' }}>{t('completion_title')}</h2>
-      
-      <div className="glass-panel" style={{ width: '100%', maxWidth: '500px', textAlign: 'left' }}>
-        <h3 style={{ fontSize: '1.1rem', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '8px', marginBottom: '12px', fontWeight: 600 }}>
-          {t('summary_title')}
-        </h3>
-        <p style={{ marginBottom: '6px' }}>{t('order_id_label')}: <strong>{orderId}</strong></p>
-        <p style={{ marginBottom: '6px' }}>Product: <strong>{productName}</strong></p>
-        <p style={{ marginBottom: '6px' }}>{t('slot_label')}: <strong>{slotId}</strong></p>
-        <p style={{ marginBottom: '6px' }}>{t('price_label')}: <strong>₹{price}</strong></p>
-        <p style={{ marginBottom: '6px' }}>Dispensing Status: <strong style={{ color: 'var(--success)' }}>{t('status_dispensed')}</strong></p>
+    <div className="thankyou-stage">
+      {/* Floating subtle silhouettes */}
+      <div className="thankyou-bg-silhouette thankyou-sil-1">✚</div>
+      <div className="thankyou-bg-silhouette thankyou-sil-2">💊</div>
+
+      {/* Checkmark in Glowing Circle */}
+      <div className="thankyou-check-circle" aria-hidden="true">
+        <svg className="thankyou-check-svg" viewBox="0 0 52 52" fill="none">
+          <circle cx="26" cy="26" r="23" stroke="#2dd4bf" strokeWidth="2.5" strokeOpacity="0.4" />
+          <path
+            className="checkmark-stroke"
+            d="M15 27 L23 35 L37 19"
+            stroke="#34d399"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
       </div>
 
-      <button className="touch-btn touch-btn-primary glow-effect" style={{ padding: '18px 36px' }} onClick={handleReturnHome}>
-        {t('return_home')}
+      {/* Primary Reassuring Healthcare Messages */}
+      <h2 className="thankyou-hero-title">{t('thank_you_heading')}</h2>
+      <p className="thankyou-hero-sub">{t('thank_you_sub')}</p>
+      <p className="thankyou-trust-note">{t('thank_you_trust')}</p>
+
+      {/* Safe Dispensed Item Verification Card */}
+      <div className="thankyou-product-card">
+        <div className="thankyou-product-row">
+          <div>
+            <span style={{ fontSize: '0.8rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              {t('dispensed_item_label')}
+            </span>
+            <div className="thankyou-item-title">{productName || "Prescribed Medication"}</div>
+          </div>
+          <div className="thankyou-status-pill">
+            <span>✓</span> {t('status_dispensed')}
+          </div>
+        </div>
+
+        {slotId && (
+          <div style={{ fontSize: '0.85rem', color: '#94a3b8', marginTop: '6px' }}>
+            {t('slot_label')}: <strong style={{ color: '#f8fafc' }}>{slotId}</strong>
+            {price > 0 && <span style={{ marginLeft: '14px' }}>{t('price_label')}: <strong style={{ color: '#2dd4bf' }}>₹{price}</strong></span>}
+          </div>
+        )}
+
+        {/* Dispenser tray reminder banner */}
+        <div className="thankyou-pickup-banner">
+          <span className="pickup-pulse-arrow">⬇️</span>
+          <span>{t('dispense_pickup_notice')}</span>
+        </div>
+      </div>
+
+      {/* Closing Wish */}
+      <p className="thankyou-closing-note">{t('thank_you_closing')}</p>
+
+      {/* Prominent Finish Button - Safely resets patient flow */}
+      <button
+        className="thankyou-finish-btn"
+        onClick={handleReturnHome}
+        aria-label={t('finish_btn')}
+      >
+        <span>{t('finish_btn')}</span>
+        <span>✓</span>
       </button>
     </div>
   );
@@ -2190,10 +2436,95 @@ export default function App() {
 
           <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
             {currentPath === '/' && (
-              <div className="machine-status-badge">
-                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--success)', display: 'inline-block' }}></span>
-                Touchscreen Mode Active
-              </div>
+              <>
+                {screen !== 'welcome' && screen !== 'completion' && screen !== 'dispensing' && (
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className={`touch-btn ${language === 'en' ? 'touch-btn-primary' : 'touch-btn-secondary'}`}
+                      style={{ padding: '4px 10px', fontSize: '0.8rem', borderRadius: '999px', minHeight: 'auto' }}
+                      onClick={() => setLanguage('en')}
+                      title="English"
+                    >
+                      EN
+                    </button>
+                    <button
+                      type="button"
+                      className={`touch-btn ${language === 'kn' ? 'touch-btn-primary' : 'touch-btn-secondary'}`}
+                      style={{ padding: '4px 10px', fontSize: '0.8rem', borderRadius: '999px', minHeight: 'auto' }}
+                      onClick={() => setLanguage('kn')}
+                      title="Kannada"
+                    >
+                      ಕನ್ನಡ
+                    </button>
+                    <button
+                      type="button"
+                      className={`touch-btn ${language === 'hi' ? 'touch-btn-primary' : 'touch-btn-secondary'}`}
+                      style={{ padding: '4px 10px', fontSize: '0.8rem', borderRadius: '999px', minHeight: 'auto' }}
+                      onClick={() => setLanguage('hi')}
+                      title="Hindi"
+                    >
+                      हिन्दी
+                    </button>
+                  </div>
+                )}
+
+                {screen !== 'welcome' && screen !== 'dispensing' && (
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    {/* 1. Go Back Button: goes 1 step back in the flow */}
+                    <button
+                      onClick={handleStepBack}
+                      className="touch-btn touch-btn-secondary"
+                      style={{
+                        padding: '6px 14px',
+                        fontSize: '0.85rem',
+                        fontWeight: 600,
+                        borderRadius: '999px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        cursor: 'pointer'
+                      }}
+                      aria-label={t('go_back')}
+                      title={t('go_back')}
+                    >
+                      <span>⬅</span>
+                      <span>{t('go_back')}</span>
+                    </button>
+
+                    {/* 2. Start Over Button: goes directly back to the welcome/home screen */}
+                    <button
+                      onClick={handleReturnHome}
+                      className="touch-btn touch-btn-secondary"
+                      style={{
+                        padding: '6px 14px',
+                        fontSize: '0.85rem',
+                        fontWeight: 600,
+                        background: 'rgba(239, 68, 68, 0.15)',
+                        border: '1px solid rgba(239, 68, 68, 0.35)',
+                        color: '#fca5a5',
+                        borderRadius: '999px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        cursor: 'pointer'
+                      }}
+                      aria-label={t('start_over_btn')}
+                      title={t('start_over_btn')}
+                    >
+                      <span>🏠</span>
+                      <span>{t('start_over_btn')}</span>
+                    </button>
+                  </div>
+                )}
+
+                {screen === 'welcome' && (
+                  <div className="machine-status-badge">
+                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--success)', display: 'inline-block' }}></span>
+                    Touchscreen Mode Active
+                  </div>
+                )}
+              </>
             )}
             {currentPath === '/doctor' && (
               <div className="machine-status-badge" style={{ background: 'rgba(168, 85, 247, 0.1)', color: 'var(--accent)', borderColor: 'rgba(168, 85, 247, 0.2)' }}>

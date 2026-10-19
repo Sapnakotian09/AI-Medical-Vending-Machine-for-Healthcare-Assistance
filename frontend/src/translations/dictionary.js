@@ -96,8 +96,26 @@ export const UI_TRANSLATIONS = {
     // Completion Screen
     completion_title: "Transaction Completed",
     summary_title: "Transaction Summary",
-    status_dispensed: "Dispensed",
-    return_home: "Return to Welcome Screen"
+    // Enhanced Welcome Screen
+    project_name: "AI-Powered Smart Healthcare",
+    welcome_hero_heading: "Healthcare, Within Your Reach.",
+    welcome_hero_sub: "Smart assistance. Doctor-guided care. Convenient access to medicines.",
+    tap_to_start: "Tap to Get Started",
+    kiosk_footer: "AI-Based Smart Medical Vending Machine",
+    available_languages_label: "Available Languages",
+
+    // Enhanced Thank-You Screen
+    thank_you_heading: "You're All Set!",
+    thank_you_sub: "Your medicine has been dispensed successfully.",
+    thank_you_trust: "Thank you for trusting us with your healthcare.",
+    thank_you_closing: "Take care. Stay healthy.",
+    finish_btn: "Finish",
+    dispensed_item_label: "Dispensed Medicine",
+    dispense_pickup_notice: "Please collect your medication from the dispenser tray below.",
+    start_over_btn: "Start Over",
+    back_to_welcome: "Back to Welcome Screen",
+    go_back: "Go Back",
+    go_back_home: "Go Back to Home"
   },
   kn: {
     welcome_title: "ಎಐ ಆರೋಗ್ಯ ಸಹಾಯಕ",
@@ -187,8 +205,26 @@ export const UI_TRANSLATIONS = {
 
     completion_title: "ವಹಿವಾಟು ಪೂರ್ಣಗೊಂಡಿದೆ",
     summary_title: "ವಹಿವಾಟಿನ ಸಾರಾಂಶ",
-    status_dispensed: "ವಿತರಿಸಲಾಗಿದೆ",
-    return_home: "ಸ್ವಾಗತ ಪರದೆಗೆ ಹಿಂತಿರುಗಿ"
+    // Enhanced Welcome Screen
+    project_name: "ಎಐ-ಚಾಲಿತ ಸ್ಮಾರ್ಟ್ ಹೆಲ್ತ್‌ಕೇರ್",
+    welcome_hero_heading: "ಆರೋಗ್ಯ ರಕ್ಷಣೆ, ನಿಮ್ಮ ಕೈಗೆಟಕುವ ದೂರದಲ್ಲಿ.",
+    welcome_hero_sub: "ಸ್ಮಾರ್ಟ್ ನೆರವು. ವೈದ್ಯರ ಮಾರ್ಗದರ್ಶನದ ಆರೈಕೆ. ಔಷಧಿಗಳ ಸುಲಭ ಲಭ್ಯತೆ.",
+    tap_to_start: "ಪ್ರಾರಂಭಿಸಲು ಸ್ಪರ್ಶಿಸಿ",
+    kiosk_footer: "ಎಐ-ಆಧಾರಿತ ಸ್ಮಾರ್ಟ್ ವೈದ್ಯಕೀಯ ವೆಂಡಿಂಗ್ ಯಂತ್ರ",
+    available_languages_label: "ಲಭ್ಯವಿರುವ ಭಾಷೆಗಳು",
+
+    // Enhanced Thank-You Screen
+    thank_you_heading: "ಎಲ್ಲವೂ ಸಿದ್ಧವಾಗಿದೆ!",
+    thank_you_sub: "ನಿಮ್ಮ ಔಷಧಿಯನ್ನು ಯಶಸ್ವಿಯಾಗಿ ವಿತರಿಸಲಾಗಿದೆ.",
+    thank_you_trust: "ನಿಮ್ಮ ಆರೋಗ್ಯ ರಕ್ಷಣೆಗಾಗಿ ನಮ್ಮನ್ನು ನಂಬಿದ್ದಕ್ಕಾಗಿ ಧನ್ಯವಾದಗಳು.",
+    thank_you_closing: "ಕಾಳಜಿ ವಹಿಸಿ. ಆರೋಗ್ಯವಾಗಿರಿ.",
+    finish_btn: "ಮುಕ್ತಾಯಗೊಳಿಸಿ",
+    dispensed_item_label: "ವಿತರಿಸಲಾದ ಔಷಧಿ",
+    dispense_pickup_notice: "ದಯವಿಟ್ಟು ಕೆಳಗಿನ ಡಿಸ್ಪೆನ್ಸರ್ ಟ್ರೇನಿಂದ ನಿಮ್ಮ ಔಷಧಿಯನ್ನು ಸಂಗ್ರಹಿಸಿ.",
+    start_over_btn: "ಮತ್ತೆ ಪ್ರಾರಂಭಿಸಿ",
+    back_to_welcome: "ಸ್ವಾಗತ ಪರದೆಗೆ ಹಿಂತಿರುಗಿ",
+    go_back: "ಹಿಂದೆ ಹೋಗಿ",
+    go_back_home: "ಮುಖ್ಯ ಪರದೆಗೆ ಹಿಂತಿರುಗಿ"
   },
   hi: {
     welcome_title: "एआई हेल्थकेयर असिस्टेंट",
@@ -278,7 +314,25 @@ export const UI_TRANSLATIONS = {
 
     completion_title: "लेन-देन पूरा हुआ",
     summary_title: "लेन-देन का विवरण",
-    status_dispensed: "वितरित किया गया",
-    return_home: "मुख्य स्क्रीन पर वापस जाएं"
+    // Enhanced Welcome Screen
+    project_name: "एआई-संचालित स्मार्ट हेल्थकेयर",
+    welcome_hero_heading: "स्वास्थ्य सेवा, आपकी पहुंच में।",
+    welcome_hero_sub: "स्मार्ट सहायता। डॉक्टर-निर्देशित देखभाल। दवाओं तक सुविधाजनक पहुंच।",
+    tap_to_start: "शुरू करने के लिए स्पर्श करें",
+    kiosk_footer: "एआई-आधारित स्मार्ट मेडिकल वेंडिंग मशीन",
+    available_languages_label: "उपलब्ध भाषाएं",
+
+    // Enhanced Thank-You Screen
+    thank_you_heading: "सब कुछ तैयार है!",
+    thank_you_sub: "आपकी दवा सफलतापूर्वक वितरित कर दी गई है।",
+    thank_you_trust: "अपनी स्वास्थ्य सेवा के लिए हम पर भरोसा करने के लिए धन्यवाद।",
+    thank_you_closing: "अपना ख्याल रखें। स्वस्थ रहें।",
+    finish_btn: "समाप्त करें",
+    dispensed_item_label: "वितरित की गई दवा",
+    dispense_pickup_notice: "कृपया नीचे दिए गए डिस्पेंसर ट्रे से अपनी दवा एकत्र करें।",
+    start_over_btn: "फिर से शुरू करें",
+    back_to_welcome: "मुख्य स्क्रीन पर वापस जाएं",
+    go_back: "वापस जाएं",
+    go_back_home: "होम स्क्रीन पर वापस जाएं"
   }
 };
