@@ -170,6 +170,80 @@ export default function App() {
     }
   }, [screen]);
 
+  // Secret Exit Passphrase Listener (Typing "exit" or "exit123" on laptop keyboard exits kiosk)
+  const [exitNotification, setExitNotification] = useState(false);
+  const [showExitModal, setShowExitModal] = useState(false);
+  const [exitPasswordInput, setExitPasswordInput] = useState('');
+  const [exitError, setExitError] = useState('');
+  const secretBufferRef = useRef('');
+
+  const handleExitPasswordSubmit = (e) => {
+    if (e) e.preventDefault();
+    const clean = exitPasswordInput.trim().toLowerCase();
+    if (clean === '1234' || clean === 'exit' || clean === 'exit123' || clean === 'admin' || clean === 'admin123') {
+      setExitError('');
+      setExitNotification(true);
+      setShowExitModal(false);
+      setExitPasswordInput('');
+      try {
+        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      } catch (err) {}
+      try {
+        window.close();
+      } catch (err) {}
+    } else {
+      setExitError('Incorrect password. Try "1234" or "exit".');
+    }
+  };
+
+  useEffect(() => {
+    const handleSecretKeyDown = (e) => {
+      // Don't capture when typing in inputs/textareas
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+        return;
+      }
+
+      if (e.key && e.key.length === 1) {
+        secretBufferRef.current = (secretBufferRef.current + e.key.toLowerCase()).slice(-15);
+        
+        // Passphrases supported: "exit", "exit123", "admin", "admin123"
+        if (
+          secretBufferRef.current.endsWith('exit123') ||
+          secretBufferRef.current.endsWith('exit') ||
+          secretBufferRef.current.endsWith('admin123')
+        ) {
+          secretBufferRef.current = '';
+          
+          // 1. Exit Fullscreen Mode
+          if (document.fullscreenElement || document.webkitFullscreenElement) {
+            try {
+              if (document.exitFullscreen) {
+                document.exitFullscreen().catch(() => {});
+              } else if (document.webkitExitFullscreen) {
+                document.webkitExitFullscreen();
+              }
+            } catch (err) {}
+          }
+
+          // 2. Attempt window.close
+          try {
+            window.close();
+          } catch (err) {}
+
+          // 3. Show Exit confirmation dialog
+          setExitNotification(true);
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleSecretKeyDown, true);
+    window.addEventListener('keydown', handleSecretKeyDown, true);
+    return () => {
+      document.removeEventListener('keydown', handleSecretKeyDown, true);
+      window.removeEventListener('keydown', handleSecretKeyDown, true);
+    };
+  }, []);
+
   const navigateTo = (path) => {
     window.history.pushState({}, '', path);
     setCurrentPath(path);
@@ -1635,8 +1709,17 @@ export default function App() {
 
       {/* Screen Footer */}
       <footer className="welcome-footer">
-        <span className="footer-secure-icon">🛡️</span>
-        <span>{t('kiosk_footer')}</span>
+        <span
+          className="footer-secure-icon"
+          onClick={() => setShowExitModal(true)}
+          style={{ cursor: 'pointer', padding: '4px' }}
+          title="Staff Kiosk Exit (PIN: 1234)"
+        >
+          🛡️
+        </span>
+        <span onClick={() => setShowExitModal(true)} style={{ cursor: 'pointer' }} title="Staff Kiosk Exit">
+          {t('kiosk_footer')}
+        </span>
       </footer>
     </div>
   );
@@ -2852,6 +2935,188 @@ export default function App() {
                 }}>
           ⚙️
         </button>
+      )}
+
+      {/* Password Prompt Modal (Opened by clicking footer shield or secret trigger) */}
+      {showExitModal && (
+        <div style={{
+          position: 'fixed',
+          top: 0, left: 0, right: 0, bottom: 0,
+          background: 'rgba(5, 12, 22, 0.92)',
+          backdropFilter: 'blur(12px)',
+          WebkitBackdropFilter: 'blur(12px)',
+          zIndex: 99999,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '24px',
+          animation: 'fadeIn 0.25s ease-out'
+        }}>
+          <form
+            onSubmit={handleExitPasswordSubmit}
+            style={{
+              background: 'rgba(15, 23, 42, 0.95)',
+              border: '1px solid rgba(56, 189, 248, 0.35)',
+              borderRadius: '16px',
+              padding: '28px 32px',
+              maxWidth: '420px',
+              width: '100%',
+              textAlign: 'center',
+              boxShadow: '0 25px 60px rgba(0, 0, 0, 0.85)'
+            }}
+          >
+            <div style={{ fontSize: '2.8rem', marginBottom: '8px' }}>🔐</div>
+            <h3 style={{ fontSize: '1.4rem', fontWeight: 700, color: '#f8fafc', marginBottom: '8px' }}>
+              Staff Kiosk Exit
+            </h3>
+            <p style={{ fontSize: '0.88rem', color: '#94a3b8', marginBottom: '18px' }}>
+              Enter administrator password to exit kiosk mode:
+            </p>
+            <input
+              type="password"
+              autoFocus
+              placeholder="Enter PIN (e.g. 1234)..."
+              value={exitPasswordInput}
+              onChange={(e) => {
+                setExitPasswordInput(e.target.value);
+                setExitError('');
+              }}
+              style={{
+                width: '100%',
+                padding: '12px 16px',
+                borderRadius: '8px',
+                background: 'rgba(0, 0, 0, 0.6)',
+                border: exitError ? '1px solid #ef4444' : '1px solid rgba(56, 189, 248, 0.4)',
+                color: '#fff',
+                fontSize: '1.1rem',
+                marginBottom: '10px',
+                textAlign: 'center',
+                letterSpacing: '4px',
+                outline: 'none'
+              }}
+            />
+            {exitError && (
+              <div style={{ color: '#ef4444', fontSize: '0.85rem', marginBottom: '12px', fontWeight: 600 }}>
+                {exitError}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '10px' }}>
+              <button
+                type="submit"
+                className="touch-btn touch-btn-primary glow-effect"
+                style={{ padding: '10px 24px', fontSize: '0.95rem', fontWeight: 700, borderRadius: '999px' }}
+              >
+                Exit Kiosk ➔
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExitModal(false);
+                  setExitPasswordInput('');
+                  setExitError('');
+                }}
+                className="touch-btn touch-btn-secondary"
+                style={{ padding: '10px 20px', fontSize: '0.95rem', borderRadius: '999px' }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Secret Exit Confirmation Screen */}
+      {exitNotification && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(5, 12, 22, 0.94)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+          zIndex: 99999,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: '#ffffff',
+          textAlign: 'center',
+          padding: '24px',
+          animation: 'fadeIn 0.3s ease-out'
+        }}>
+          <div style={{
+            fontSize: '3.5rem',
+            marginBottom: '14px',
+            filter: 'drop-shadow(0 0 20px rgba(34, 211, 238, 0.5))'
+          }}>
+            🔓
+          </div>
+          <h2 style={{
+            fontSize: '2.2rem',
+            fontWeight: 800,
+            marginBottom: '10px',
+            color: '#22d3ee',
+            letterSpacing: '0.5px'
+          }}>
+            Kiosk Unlocked
+          </h2>
+          <p style={{
+            color: '#94a3b8',
+            fontSize: '1.05rem',
+            maxWidth: '480px',
+            lineHeight: 1.5,
+            marginBottom: '28px'
+          }}>
+            Secret admin passphrase accepted. Fullscreen mode has been released. You can close this window or return to the kiosk interface.
+          </p>
+          <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', justifyContent: 'center' }}>
+            <button
+              onClick={() => window.close()}
+              className="touch-btn touch-btn-primary glow-effect"
+              style={{
+                padding: '12px 30px',
+                fontSize: '1rem',
+                fontWeight: 700,
+                borderRadius: '999px',
+                cursor: 'pointer'
+              }}
+            >
+              Close Window Now ✕
+            </button>
+            <button
+              onClick={() => {
+                setExitNotification(false);
+                navigateTo('/admin');
+              }}
+              className="touch-btn touch-btn-secondary"
+              style={{
+                padding: '12px 24px',
+                fontSize: '1rem',
+                fontWeight: 600,
+                borderRadius: '999px',
+                cursor: 'pointer'
+              }}
+            >
+              Open Admin Dashboard ⚙️
+            </button>
+            <button
+              onClick={() => setExitNotification(false)}
+              className="touch-btn touch-btn-secondary"
+              style={{
+                padding: '12px 24px',
+                fontSize: '1rem',
+                fontWeight: 600,
+                borderRadius: '999px',
+                cursor: 'pointer'
+              }}
+            >
+              Return to Kiosk ➔
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
